@@ -71,6 +71,47 @@
   --ok:#1B7049;--warn:#8A5204;--bad:#B3362B;
 }
 
+/* Thèmes de couleur : rose, lilas, bleu nuit, vert forêt (bases sombres) ; arc-en-ciel calculé en JavaScript */
+[data-theme=rose]{
+  --bg:#160F13;--nav:#1D1419;--card:#261A21;--sub:#302229;--soft:#3B2A33;--raise:#35252E;--stone:#80606F;
+  --line:rgba(244,160,192,.14);--line-strong:#80606F;
+  --ink:#FBEFF4;--mute:#D9C1CD;--ink-2:#EAD5DE;--copper:#F0A98A;
+  --accent:#F29BBE;--accent-hover:#F7B4CE;--accent-press:#D77FA3;--accent-soft:rgba(244,160,192,.13);--accent-line:rgba(244,160,192,.42);
+  --pri:#F29BBE;--pri-ink:#2A0E1A;
+  --glow:0 0 0 1px rgba(244,160,192,.30),0 8px 24px rgba(244,160,192,.16);--hi:inset 0 1px 0 rgba(255,255,255,.06);
+}
+[data-theme=lilas]{
+  --bg:#110F18;--nav:#17141F;--card:#1F1B2A;--sub:#292434;--soft:#342E41;--raise:#2F2A3B;--stone:#716990;
+  --line:rgba(185,155,240,.14);--line-strong:#716990;
+  --ink:#F3EFFA;--mute:#CDC5DF;--ink-2:#DED7EC;--copper:#E59ACB;
+  --accent:#B79BF0;--accent-hover:#CBB5F5;--accent-press:#9C7DDB;--accent-soft:rgba(185,155,240,.13);--accent-line:rgba(185,155,240,.42);
+  --pri:#B79BF0;--pri-ink:#170F2A;
+  --glow:0 0 0 1px rgba(185,155,240,.30),0 8px 24px rgba(185,155,240,.16);--hi:inset 0 1px 0 rgba(255,255,255,.06);
+}
+[data-theme=bleu]{
+  --bg:#0B1118;--nav:#101822;--card:#172230;--sub:#1F2D3E;--soft:#28394D;--raise:#223144;--stone:#627892;
+  --line:rgba(111,176,240,.14);--line-strong:#627892;
+  --ink:#EAF1F8;--mute:#B9C8D8;--ink-2:#D0DBE7;--copper:#5FD0D6;
+  --accent:#6FB0F0;--accent-hover:#8FC3F5;--accent-press:#4F94D8;--accent-soft:rgba(111,176,240,.13);--accent-line:rgba(111,176,240,.42);
+  --pri:#6FB0F0;--pri-ink:#08121C;
+  --glow:0 0 0 1px rgba(111,176,240,.30),0 8px 24px rgba(111,176,240,.16);--hi:inset 0 1px 0 rgba(255,255,255,.06);
+}
+[data-theme=foret]{
+  --bg:#0D120F;--nav:#121915;--card:#1A241E;--sub:#233029;--soft:#2D3C33;--raise:#28362E;--stone:#677C70;
+  --line:rgba(124,197,150,.14);--line-strong:#677C70;
+  --ink:#EBF3ED;--mute:#BCCDC1;--ink-2:#D1DED5;--copper:#C9B26B;
+  --accent:#7CC596;--accent-hover:#9AD6AF;--accent-press:#5FAC7B;--accent-soft:rgba(124,197,150,.13);--accent-line:rgba(124,197,150,.42);
+  --pri:#7CC596;--pri-ink:#0A1810;
+  --glow:0 0 0 1px rgba(124,197,150,.30),0 8px 24px rgba(124,197,150,.16);--hi:inset 0 1px 0 rgba(255,255,255,.06);
+}
+[data-theme=arcl]{color-scheme:light}
+.themes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.theme{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;background:var(--sub);border:1px solid var(--line);border-radius:var(--r);color:var(--ink);text-align:center}
+.theme.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.theme .sw{position:relative;display:block;height:46px;border-radius:var(--r-sm);border:1px solid var(--line-strong);overflow:hidden}
+.theme .sw i{position:absolute;left:8px;right:8px;bottom:6px;height:20px;border-radius:5px;opacity:.95}
+.theme .sw b{position:absolute;right:12px;top:6px;width:16px;height:16px;border-radius:50%}
+.theme .tn{font-size:.78rem;line-height:1.2;min-height:2.3em;display:flex;align-items:center;justify-content:center}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -405,7 +446,7 @@ function load(){
   S=blank();migrate();
 }
 function save(){S.rev=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){memOnly=true}driveDirty();clearTimeout(notifT);notifT=setTimeout(()=>{if(typeof notifSyncCache==='function')notifSyncCache()},1000)}
-function migrate(){delete S.demo;if(!S.theme||S.theme==='auto')S.theme='dark';S.plans=S.plans||[];S.presets=S.presets||{};S.tasks=S.tasks||[];S.rev=S.rev||0}
+function migrate(){delete S.demo;if(!S.theme)S.theme='dark';if(S.theme==='auto')S.theme='system';S.plans=S.plans||[];S.presets=S.presets||{};S.tasks=S.tasks||[];S.rev=S.rev||0}
 const hasData=()=>S.animals.length||S.logs.length||S.tasks.length||S.plans.length;
 
 /* ============ Synchronisation cloud ============
@@ -1105,10 +1146,53 @@ function sheet(html,mount){
 function closeSheet(){const b=$('#sheetbg');if(b)b.remove()}
 function emoji(a){return CATS[a.cat]?.e||ic('generic')}
 function avatar(a,big){return `<div class="avatar ${big?'big':''}">${a.photo?`<img src="${a.photo}" alt="">`:emoji(a)}</div>`}
+/* Thèmes : sombre, clair, système, rose, lilas, bleu nuit, vert forêt, arc-en-ciel sombre / clair (couleur tirée au hasard) */
+const THEMES=[
+  {k:'dark',n:'Sombre',bg:'#0F0E0D',card:'#211E1C',acc:'#D9BC8C'},
+  {k:'light',n:'Clair',bg:'#F2EDE4',card:'#FFFDF9',acc:'#7A5A2E'},
+  {k:'system',n:'Système',bg:'linear-gradient(90deg,#0F0E0D 50%,#F2EDE4 50%)',card:'#8A8176',acc:'#D9BC8C'},
+  {k:'rose',n:'Rose',bg:'#160F13',card:'#261A21',acc:'#F29BBE'},
+  {k:'lilas',n:'Lilas',bg:'#110F18',card:'#1F1B2A',acc:'#B79BF0'},
+  {k:'bleu',n:'Bleu nuit',bg:'#0B1118',card:'#172230',acc:'#6FB0F0'},
+  {k:'foret',n:'Vert forêt',bg:'#0D120F',card:'#1A241E',acc:'#7CC596'},
+  {k:'arcd',n:'Arc-en-ciel sombre',bg:'#141414',card:'#222',acc:'conic-gradient(#f06a6a,#f0c26a,#8fe08a,#6ac6f0,#b08af0,#f06a6a)',rnd:1},
+  {k:'arcl',n:'Arc-en-ciel clair',bg:'#F6F4F2',card:'#fff',acc:'conic-gradient(#c0392b,#b8860b,#2e8b57,#2a7fb8,#7d4fc4,#c0392b)',rnd:1}
+];
+var HUE=null;
+const RAINVARS=['--bg','--nav','--card','--sub','--soft','--raise','--stone','--line','--line-strong','--ink','--mute','--ink-2','--copper','--accent','--accent-hover','--accent-press','--accent-soft','--accent-line','--pri','--pri-ink','--glow','--hi'];
+function rainbowVars(h,dark){
+  const H=x=>`hsl(${h} ${x})`,A=(x,a)=>`hsl(${h} ${x} / ${a})`;
+  if(dark)return {'--bg':H('20% 7%'),'--nav':H('20% 9%'),'--card':H('18% 13%'),'--sub':H('18% 17%'),'--soft':H('18% 22%'),'--raise':H('18% 19%'),'--stone':H('12% 45%'),
+    '--line':A('70% 72%',.14),'--line-strong':H('12% 45%'),'--ink':H('45% 95%'),'--mute':H('20% 77%'),'--ink-2':H('28% 86%'),'--copper':`hsl(${(h+40)%360} 70% 68%)`,
+    '--accent':H('80% 72%'),'--accent-hover':H('85% 78%'),'--accent-press':H('70% 62%'),'--accent-soft':A('80% 72%',.13),'--accent-line':A('80% 72%',.42),'--pri':H('80% 72%'),'--pri-ink':H('55% 9%'),
+    '--glow':`0 0 0 1px ${A('80% 70%',.3)},0 8px 24px ${A('80% 70%',.16)}`,'--hi':'inset 0 1px 0 rgba(255,255,255,.06)'};
+  return {'--bg':H('40% 95%'),'--nav':H('40% 98%'),'--card':H('35% 99%'),'--sub':H('35% 93%'),'--soft':H('30% 88%'),'--raise':'#fff','--stone':H('12% 46%'),
+    '--line':H('28% 85%'),'--line-strong':H('12% 45%'),'--ink':H('30% 10%'),'--mute':H('15% 30%'),'--ink-2':H('20% 21%'),'--copper':`hsl(${(h+40)%360} 65% 34%)`,
+    '--accent':H('72% 26%'),'--accent-hover':H('75% 21%'),'--accent-press':H('75% 17%'),'--accent-soft':A('70% 40%',.14),'--accent-line':A('72% 26%',.45),'--pri':H('72% 26%'),'--pri-ink':'#fff',
+    '--glow':`0 0 0 1px ${A('72% 26%',.35)},0 8px 22px ${A('72% 26%',.16)}`,'--hi':'inset 0 1px 0 rgba(255,255,255,.7)'};
+}
+function themeName(){
+  let t=S.theme||'system';
+  if(t==='auto')t='system';
+  if(!THEMES.some(x=>x.k===t))t='dark';
+  if(t==='system')t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';
+  return t;
+}
 function applyTheme(){
-  const t=S.theme||'auto';
-  const dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme=dark?'dark':'light';
+  const t=themeName(),root=document.documentElement;
+  root.dataset.theme=t;
+  RAINVARS.forEach(v=>root.style.removeProperty(v));
+  if(t==='arcd'||t==='arcl'){
+    if(HUE===null)HUE=Math.floor(Math.random()*360);
+    const vars=rainbowVars(HUE,t==='arcd');
+    Object.entries(vars).forEach(([k,v])=>root.style.setProperty(k,v));
+  }
+  try{const bg=getComputedStyle(root).getPropertyValue('--bg').trim();const m=document.querySelector('meta[name=theme-color]');if(m&&bg)m.setAttribute('content',bg)}catch(e){}
+}
+try{matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if((S&&S.theme)==='system')applyTheme()})}catch(e){}
+function themeCardHTML(){
+  const cur=S.theme==='auto'?'system':(S.theme||'system'),rnd=THEMES.find(x=>x.k===cur&&x.rnd);
+  return `<div class="themes">${THEMES.map(t=>`<button class="theme ${t.k===cur?'on':''}" data-act="setTheme" data-v="${t.k}" aria-pressed="${t.k===cur}"><span class="sw" style="background:${t.bg}"><i style="background:${t.card}"></i><b style="background:${t.acc}"></b></span><span class="tn">${t.n}</span></button>`).join('')}</div>${rnd?`<button class="btn sec block" data-act="rainbowRoll" style="margin-top:10px">Tirer une autre couleur</button><p class="muted" style="margin:8px 0 0;font-size:.85rem">La couleur est tirée au hasard à chaque ouverture de l'application.</p>`:''}`;
 }
 function resizePhoto(file,cb){
   const r=new FileReader();
@@ -1267,7 +1351,7 @@ function measureCharts(a){
 }
 function vSettings(){
   return `<h1>Réglages</h1>
-  <div class="card"><label style="margin-top:0">Thème</label><select data-act="theme">${[['dark','Sombre (par défaut)'],['light','Clair']].map(([k,n])=>`<option value="${k}" ${S.theme===k?'selected':''}>${n}</option>`).join('')}</select></div>
+  <div class="card themeCard"><label style="margin-top:0">Thème</label>${themeCardHTML()}</div>
   ${presetsCard()}
   <h2>Sauvegarde</h2>
   <div class="card syncCard">${syncCardHTML()}</div>
@@ -1500,7 +1584,7 @@ if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().the
 /* ============ Notifications ============
    Sans serveur : l'application prévient quand elle est ouverte ou rouverte, et Android peut la réveiller
    de temps en temps (synchronisation périodique, sans garantie) grâce à une copie des échéances gardée dans le cache. */
-const APP_VER='2.5';
+const APP_VER='2.6';
 const NOTIF_KEY=KEY+'.notif';
 var notifT=null;
 const notifCfg=()=>{try{return {on:false,hour:9,...JSON.parse(localStorage.getItem(NOTIF_KEY)||'{}')}}catch(e){return {on:false,hour:9}}};
@@ -1645,6 +1729,8 @@ document.addEventListener('click',e=>{
     case'syncInfo':return syncSheet();
     case'backupFile':return backupFile();
     case'restoreFile':return restoreFile();
+    case'setTheme':S.theme=el.dataset.v;save();applyTheme();render();return;
+    case'rainbowRoll':HUE=Math.floor(Math.random()*360);applyTheme();return;
     case'notifToggle':return notifToggle();
     case'notifTest':return showNotif('Jurassic Feed','Les notifications fonctionnent ✔').then(ok=>{if(!ok)toast('Impossible d\'afficher la notification','err')});
     case'install':{if(!installEv)return;installEv.prompt();installEv.userChoice.finally(()=>{installEv=null;render()});return}
@@ -1665,7 +1751,6 @@ document.addEventListener('change',e=>{
   const el=e.target.closest('[data-act]');if(!el)return;
   if(el.dataset.act==='jAnimal'){view.ja=el.value;render()}
   if(el.dataset.act==='statAnimal'){view.sa=el.value;render()}
-  if(el.dataset.act==='theme'){S.theme=el.value;save();render()}
   if(el.dataset.act==='notifHour'){const c=notifCfg();c.hour=+el.value;c.last='';setNotif(c);notifSyncCache();toast('Heure enregistrée ✔')}
 });
 document.addEventListener('input',e=>{

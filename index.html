@@ -558,7 +558,16 @@ async function fbSignIn(){
     if(isNativeApp()){
       const fa=capPlugin('FirebaseAuthentication');
       if(!fa){toast("Plugin Firebase natif indisponible dans cet APK",'err');return}
-      const res=await fa.signInWithGoogle();
+      let res=null,firstErr=null;
+      try{
+        res=await fa.signInWithGoogle({useCredentialManager:false});
+      }catch(e1){
+        firstErr=e1;
+        const msg1=String((e1&&e1.message)||'').toLowerCase();
+        if(msg1.includes('cancel')||msg1.includes('12501'))throw {code:'auth/popup-closed-by-user'};
+        try{res=await fa.signInWithGoogle({useCredentialManager:true})}
+        catch(e2){throw firstErr||e2}
+      }
       const idToken=res&&res.credential&&res.credential.idToken;
       if(!idToken)throw {code:'auth/invalid-app-credential',message:'Jeton Google manquant (vérifie google-services.json et le SHA-1 dans Firebase)'};
       await m.signInWithCredential(FB.auth,m.GoogleAuthProvider.credential(idToken));
@@ -590,7 +599,8 @@ async function drvInit(){
 }
 function drvFail(e){
   const c=e&&e.code||'upstream_error';DRV.code=c;
-  if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request'||c==='auth/user-cancelled'){DRV.st='signin'}
+  const em=String((e&&e.message)||'').toLowerCase();
+  if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request'||c==='auth/user-cancelled'||em.includes('cancel')||em.includes('12501')){DRV.st='signin'}
   else if(c==='auth/popup-blocked'){DRV.st='popup'}
   else if(c==='auth/unauthorized-domain'){DRV.st='domain'}
   else if(c==='auth/operation-not-allowed'||c==='auth/configuration-not-found'){DRV.st='noprov'}
@@ -688,7 +698,7 @@ function syncMsg(){
     case'rules':return "Firestore refuse l'accès : les règles de sécurité ne sont pas publiées ou ne correspondent pas. Recopie les règles de l'aide, puis Publier.";
     case'blocked':return "Ton organisation bloque l'accès à cette sauvegarde depuis cette application.";
     case'big':return 'Les données dépassent la taille acceptée pour une sauvegarde automatique (photos trop nombreuses ?). Utilise la sauvegarde par fichier, ou supprime des photos.';
-    case'error':return `${mcp?'Google Drive':'Le cloud'} ne répond pas pour le moment. Tes données sont gardées sur cet appareil et la sauvegarde sera retentée.`;
+    case'error':return `${mcp?'Google Drive':'Le cloud'} ne répond pas pour le moment. Tes données sont gardées sur cet appareil et la sauvegarde sera retentée.${DRV.err?`<br><span style="font-size:.82rem;opacity:.8">Détail : ${esc(DRV.err)}</span>`:''}`;
     default:return DRV.mcp||window.claude?"Cette vue ne peut pas accéder à Google Drive : les données restent sur cet appareil.":"Pour retrouver tes données sur tous tes appareils, colle ci-dessous la configuration Firebase de ton projet, puis connecte-toi avec Google. Tes données restent sur cet appareil en attendant.";
   }
 }

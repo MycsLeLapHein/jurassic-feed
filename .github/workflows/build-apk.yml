@@ -62,6 +62,7 @@ jobs:
           node scripts/configure-android.mjs
 
       - name: Configure Firebase google-services.json (optional)
+        id: fbcfg
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
@@ -71,6 +72,22 @@ jobs:
             else
               printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
             fi
+          fi
+          if [ -f android/app/google-services.json ]; then
+            STATUS=$(node -e "
+              const fs=require('fs');
+              try{
+                const j=JSON.parse(fs.readFileSync('android/app/google-services.json','utf8'));
+                const clients=j.client||[];
+                const app=clients.find(c=>c.client_info&&c.client_info.android_client_info&&c.client_info.android_client_info.package_name==='com.jurassicfeed.app');
+                const hasWeb=clients.some(c=>(c.oauth_client||[]).some(o=>o.client_type===3));
+                const hasSha=app&&(app.oauth_client||[]).some(o=>o.client_type===1);
+                console.log('ok (package='+(app?'oui':'non')+', webClient='+(hasWeb?'oui':'non')+', sha1='+(hasSha?'oui':'non')+')');
+              }catch(e){console.log('JSON invalide: '+e.message)}
+            ")
+            echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=absent" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Android APK (fixed signature, zero secrets needed)
@@ -119,5 +136,6 @@ jobs:
             echo ""
             echo "- **Téléchargement APK** : dans **Artifacts** (\`jurassic-feed-apk\`) ci-dessous ou dans **Releases → latest**."
             echo "- **Signature fixe** : les mises à jour s'installent par-dessus l'ancienne version sans perte de données (aucun secret requis)."
+            echo "- **Firebase google-services.json** : \`${{ steps.fbcfg.outputs.status }}\`"
             echo "- **Empreinte SHA-1 (fixe, pour Firebase Android)** : \`${{ steps.apk.outputs.sha1 }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -103,10 +103,17 @@ if (missingPerms.length > 0) {
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }
 
-// 6. Copy shared debug keystore so every GitHub Actions build has the exact same signature (preserves data on updates)
-const debugKeystoreSrc = path.join(androidSrcDir, 'debug.keystore');
-if (fs.existsSync(debugKeystoreSrc)) {
-  fs.copyFileSync(debugKeystoreSrc, path.join(appDir, 'debug.keystore'));
+// 6. Write shared debug keystore from base64 text so every GitHub Actions build has the exact same signature & SHA-1
+const debugKeystoreB64 = path.join(androidSrcDir, 'debug-keystore.b64');
+const debugKeystoreBin = path.join(androidSrcDir, 'debug.keystore');
+const targetKeystore = path.join(appDir, 'debug.keystore');
+if (fs.existsSync(debugKeystoreB64)) {
+  const b64 = fs.readFileSync(debugKeystoreB64, 'utf8').replace(/\s+/g, '');
+  fs.writeFileSync(targetKeystore, Buffer.from(b64, 'base64'));
+} else if (fs.existsSync(debugKeystoreBin)) {
+  fs.copyFileSync(debugKeystoreBin, targetKeystore);
+} else {
+  throw new Error('Missing android-src/debug-keystore.b64 — cannot build with fixed signature.');
 }
 
 // 7. Patch android/app/build.gradle with versionCode, versionName, and deterministic signing

@@ -1,0 +1,18 @@
+{
+  "appId": "com.jurassicfeed.app",
+  "appName": "Jurassic Feed",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_jurassic",
+      "iconColor": "#D9BC8C"
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
+    }
+  }
+}

@@ -553,9 +553,26 @@ async function fbStart(cfg){
   await new Promise(res=>{let first=true;m.onAuthStateChanged(FB.auth,u=>{fbOnUser(u);if(first){first=false;res()}},e=>{drvFail(e);if(first){first=false;res()}})});
 }
 async function fbSignIn(){
-  try{const m=await fbLoad();await m.signInWithPopup(FB.auth,new m.GoogleAuthProvider())}catch(e){drvFail(e)}
+  try{
+    const m=await fbLoad();
+    if(isNativeApp()){
+      const fa=capPlugin('FirebaseAuthentication');
+      if(!fa){toast("Plugin Firebase natif indisponible dans cet APK",'err');return}
+      const res=await fa.signInWithGoogle();
+      const idToken=res&&res.credential&&res.credential.idToken;
+      if(!idToken)throw {code:'auth/invalid-app-credential',message:'Jeton Google manquant (vérifie google-services.json et le SHA-1 dans Firebase)'};
+      await m.signInWithCredential(FB.auth,m.GoogleAuthProvider.credential(idToken));
+      return;
+    }
+    await m.signInWithPopup(FB.auth,new m.GoogleAuthProvider());
+  }catch(e){drvFail(e)}
 }
-async function fbSignOut(){try{await FB.mod.signOut(FB.auth)}catch(e){drvFail(e)}}
+async function fbSignOut(){
+  try{
+    if(isNativeApp()){const fa=capPlugin('FirebaseAuthentication');if(fa)await fa.signOut().catch(()=>{})}
+    await FB.mod.signOut(FB.auth);
+  }catch(e){drvFail(e)}
+}
 
 async function drvInit(){
   const local=()=>{DRV.st='local';renderSync()};
@@ -1363,7 +1380,7 @@ function vSettings(){
   <h2>Notifications</h2>
   <div class="card notifCard">${notifCardHTML()}</div>
   <h2>Application</h2>
-  <div class="card">${appCardHTML()}</div>
+  <div class="card appCard">${appCardHTML()}</div>
   <h2>Données</h2>
   <div class="card"><button class="btn bad block" data-act="wipe">Tout effacer</button></div>
   <h2>À propos</h2><div class="card muted">Jurassic Feed<br>${S.animals.length} animaux · ${S.logs.length} entrées · ${S.tasks.length} rappels</div>`;
@@ -1578,23 +1595,62 @@ function restoreFile(){
 let installEv=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;try{if(view.tab==='settings')render()}catch(x){}});
 window.addEventListener('appinstalled',()=>{installEv=null;toast('Application installée');try{render()}catch(x){}});
-const isStandalone=()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}};
+const isNativeApp=()=>{try{return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())}catch(e){return false}};
+const capPlugin=n=>{try{return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins[n]||null}catch(e){return null}};
+const isStandalone=()=>{try{return isNativeApp()||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}};
 let persisted=null;
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().then(v=>{persisted=v;try{if(view.tab==='settings')render()}catch(e){}}).catch(()=>{})}
-/* ============ Notifications ============
-   Sans serveur : l'application prévient quand elle est ouverte ou rouverte, et Android peut la réveiller
-   de temps en temps (synchronisation périodique, sans garantie) grâce à une copie des échéances gardée dans le cache. */
+/* ============ Notifications & Mises à jour APK ============
+   Sur le web : notifications navigateur + cache SW.
+   Dans l'APK Android : alarmes natives Android (@capacitor/local-notifications) actives même appli fermée,
+   plus mise à jour web OTA automatique (0 clic, 0 perte de données) et installateur APK via GitHub Releases. */
 const APP_VER='2.6';
-const NOTIF_KEY=KEY+'.notif';
-var notifT=null;
+const APP_BUILD=1;
+const APP_GH_REPO='mycslelahein/jurassic-feed';
+const NOTIF_KEY=KEY+'.notif',GH_REPO_KEY=KEY+'.ghrepo',UPD_LAST_KEY=KEY+'.updchk';
+const NOTIF_CH='jf-reminders';
+var notifT=null,nativeNotifPerm='prompt';
+const UPD={st:'idle',msg:'',apkUrl:'',apkVer:'',nativeCode:0,checked:0};
+const ghRepo=()=>{try{const r=(localStorage.getItem(GH_REPO_KEY)||'').trim();return /^[\w.-]+\/[\w.-]+$/.test(r)?r:APP_GH_REPO}catch(e){return APP_GH_REPO}};
 const notifCfg=()=>{try{return {on:false,hour:9,...JSON.parse(localStorage.getItem(NOTIF_KEY)||'{}')}}catch(e){return {on:false,hour:9}}};
 const setNotif=c=>{try{localStorage.setItem(NOTIF_KEY,JSON.stringify(c))}catch(e){}};
-const notifSupported=()=>'Notification' in window;
-const notifOK=()=>notifSupported()&&Notification.permission==='granted'&&notifCfg().on;
+const notifSupported=()=>isNativeApp()?!!capPlugin('LocalNotifications'):('Notification' in window);
+const notifPerm=()=>isNativeApp()?nativeNotifPerm:(('Notification' in window)?Notification.permission:'denied');
+const notifOK=()=>notifSupported()&&notifPerm()==='granted'&&notifCfg().on;
 const dueItems=()=>S.tasks.filter(t=>A(t.aid)&&A(t.aid).status==='alive').map(t=>({ts:startDay(taskDue(t)).getTime(),label:`${taskName(t)} · ${A(t.aid).name}`}));
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+async function syncNativePerm(){
+  const ln=capPlugin('LocalNotifications');if(!isNativeApp()||!ln)return;
+  try{const r=await ln.checkPermissions();nativeNotifPerm=r&&r.display==='granted'?'granted':r&&r.display==='denied'?'denied':'prompt'}catch(e){}
+}
+async function syncNativeNotifs(){
+  const ln=capPlugin('LocalNotifications');if(!isNativeApp()||!ln||!S)return;
+  try{
+    await syncNativePerm();
+    const cancelIds=[];for(let i=0;i<30;i++)cancelIds.push({id:1000+i});
+    await ln.cancel({notifications:cancelIds}).catch(()=>{});
+    if(!notifOK())return;
+    await ln.createChannel({id:NOTIF_CH,name:'Rappels Jurassic Feed',description:'Rappels quotidiens de repas et soins',importance:4,visibility:1,vibration:true}).catch(()=>{});
+    const cfg=notifCfg(),items=dueItems();
+    if(!items.length)return;
+    const now=new Date(),list=[];
+    for(let off=0;off<30;off++){
+      const fire=new Date(now.getFullYear(),now.getMonth(),now.getDate()+off,cfg.hour,0,0,0);
+      if(fire.getTime()<=Date.now()+5000)continue;
+      const dayTs=startDay(fire).getTime();
+      const due=items.filter(i=>i.ts<=dayTs);
+      if(!due.length)continue;
+      const late=due.filter(i=>i.ts<dayTs).length;
+      const title=`Jurassic Feed · ${due.length} à faire${late?` (${late} en retard)`:''}`;
+      const body=due.slice(0,4).map(i=>i.label).join('\n')+(due.length>4?`\n+ ${due.length-4} autres`:'');
+      list.push({id:1000+off,title,body,largeBody:body,channelId:NOTIF_CH,schedule:{at:fire,allowWhileIdle:true}});
+    }
+    if(list.length)await ln.schedule({notifications:list});
+  }catch(e){}
+}
 async function cacheLast(){try{const c=await caches.open('jf-data');const r=await c.match('jf-due.json');if(r){const o=await r.json();return o.last||''}}catch(e){}return ''}
 async function notifSyncCache(){
+  if(isNativeApp()){await syncNativeNotifs();return}
   try{
     if(!window.caches||!S)return;
     const cfg=notifCfg(),last=[cfg.last||'',await cacheLast()].sort().pop();
@@ -1603,13 +1659,21 @@ async function notifSyncCache(){
   }catch(e){}
 }
 async function showNotif(title,body){
+  if(isNativeApp()){
+    const ln=capPlugin('LocalNotifications');if(!ln)return false;
+    try{
+      await ln.createChannel({id:NOTIF_CH,name:'Rappels Jurassic Feed',description:'Rappels quotidiens de repas et soins',importance:4,visibility:1,vibration:true}).catch(()=>{});
+      await ln.schedule({notifications:[{id:9999,title,body,largeBody:body,channelId:NOTIF_CH,schedule:{at:new Date(Date.now()+1500),allowWhileIdle:true}}]});
+      return true;
+    }catch(e){return false}
+  }
   const opt={body,icon:'icon-192.png',badge:'icon-192.png',tag:'jf-daily'};
   try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg){await reg.showNotification(title,opt);return true}}catch(e){}
   try{new Notification(title,opt);return true}catch(e){}
   return false;
 }
 async function notifCheck(){
-  if(!S||!notifOK())return;
+  if(!S||!notifOK()||isNativeApp())return;
   const cfg=notifCfg(),td=todayStr();
   if(new Date().getHours()<cfg.hour)return;
   const last=[cfg.last||'',await cacheLast()].sort().pop();
@@ -1623,12 +1687,20 @@ async function notifCheck(){
   if(await showNotif(title,body)){cfg.last=td;setNotif(cfg);notifSyncCache()}
 }
 async function periodicReg(){
+  if(isNativeApp())return;
   try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync){if(notifOK())await reg.periodicSync.register('jf-due',{minInterval:6*3600*1000});else await reg.periodicSync.unregister('jf-due')}}catch(e){}
 }
 async function notifToggle(){
   const cfg=notifCfg();
   if(cfg.on){cfg.on=false;setNotif(cfg);await notifSyncCache();periodicReg();toast('Notifications désactivées');renderNotif();return}
   if(!notifSupported()){toast("Notifications non prises en charge ici",'err');return}
+  if(isNativeApp()){
+    const ln=capPlugin('LocalNotifications');
+    const r=await ln.requestPermissions();
+    nativeNotifPerm=r&&r.display==='granted'?'granted':'denied';
+    if(nativeNotifPerm!=='granted'){toast("Notifications refusées : autorise-les dans Paramètres Android → Applications → Jurassic Feed",'err');renderNotif();return}
+    cfg.on=true;cfg.last='';setNotif(cfg);await syncNativeNotifs();toast('Rappels Android activés ✔');renderNotif();return;
+  }
   let p=Notification.permission;
   if(p==='default')p=await Notification.requestPermission();
   if(p!=='granted'){toast("Notifications refusées : autorise-les dans les réglages du navigateur",'err');renderNotif();return}
@@ -1637,29 +1709,94 @@ async function notifToggle(){
 function notifCardHTML(){
   const cfg=notifCfg();
   if(!notifSupported())return `<p class="muted" style="margin:0">Ce navigateur ne propose pas les notifications. Sur iPhone, installe d'abord l'application sur l'écran d'accueil.</p>`;
-  const denied=Notification.permission==='denied';
-  let h=`<p class="muted" style="margin:0 0 10px">${denied?"Les notifications sont bloquées pour ce site : autorise-les dans les réglages du navigateur (cadenas de l'adresse → Notifications), puis reviens ici.":cfg.on&&Notification.permission==='granted'?`Un rappel par jour à partir de ${cfg.hour} h indique les tâches à faire ou en retard.`:"Reçois un rappel quotidien des tâches à faire (repas, eau, nettoyage…)."}</p>`;
+  const perm=notifPerm(),denied=perm==='denied',active=cfg.on&&perm==='granted';
+  let h=`<p class="muted" style="margin:0 0 10px">${denied?(isNativeApp()?"Les notifications sont bloquées : autorise-les dans Paramètres Android → Applications → Jurassic Feed → Notifications.":"Les notifications sont bloquées pour ce site : autorise-les dans les réglages du navigateur (cadenas de l'adresse → Notifications), puis reviens ici."):active?`Un rappel par jour à ${cfg.hour} h indique les tâches à faire ou en retard.`:"Reçois un rappel quotidien des tâches à faire (repas, eau, nettoyage…)."}</p>`;
   if(!denied){
-    h+=`<button class="btn ${cfg.on?'sec':''} block" data-act="notifToggle">${ic('alert')} ${cfg.on&&Notification.permission==='granted'?'Désactiver les notifications':'Activer les notifications'}</button>`;
-    if(cfg.on&&Notification.permission==='granted'){
+    h+=`<button class="btn ${cfg.on?'sec':''} block" data-act="notifToggle">${ic('alert')} ${active?'Désactiver les notifications':'Activer les notifications'}</button>`;
+    if(active){
       h+=`<label>Heure du rappel</label><select data-act="notifHour">${Array.from({length:18},(_,i)=>i+5).map(x=>`<option value="${x}" ${x===cfg.hour?'selected':''}>${x} h</option>`).join('')}</select>
       <button class="btn sec block" data-act="notifTest" style="margin-top:8px">Envoyer une notification de test</button>`;
     }
   }
-  h+=`<p class="muted" style="margin:12px 0 0;font-size:.85rem">Sans serveur, l'alerte part quand l'application est ouverte ou rouverte après l'heure choisie ; Android peut aussi la réveiller de temps en temps en arrière-plan quand elle est installée, sans garantie.</p>`;
+  h+=`<p class="muted" style="margin:12px 0 0;font-size:.85rem">${isNativeApp()?"Application Android : les rappels sont programmés au niveau du système Android et s'affichent même lorsque l'application est fermée.":"Sans serveur, l'alerte part quand l'application est ouverte ou rouverte après l'heure choisie ; Android peut aussi la réveiller de temps en temps en arrière-plan quand elle est installée, sans garantie."}</p>`;
   return h;
 }
 function renderNotif(){document.querySelectorAll('.notifCard').forEach(c=>c.innerHTML=notifCardHTML())}
+function renderAppCard(){document.querySelectorAll('.appCard').forEach(c=>c.innerHTML=appCardHTML())}
+async function checkAppUpdate(manual=false){
+  const repo=ghRepo(),up=capPlugin('AppUpdater');
+  if(!manual){
+    if(!isNativeApp()||!up)return;
+    try{const last=+localStorage.getItem(UPD_LAST_KEY)||0;if(Date.now()-last<30*60*1000)return}catch(e){}
+  }
+  UPD.st='checking';UPD.msg='Vérification des mises à jour sur GitHub…';renderAppCard();
+  try{
+    if(up&&!UPD.nativeCode){const info=await up.getAppInfo().catch(()=>null);if(info)UPD.nativeCode=Number(info.versionCode)||0}
+    try{localStorage.setItem(UPD_LAST_KEY,String(Date.now()))}catch(e){}
+    const r=await fetch(`https://api.github.com/repos/${repo}/releases/latest`,{headers:{Accept:'application/vnd.github+json'}});
+    if(!r.ok)throw new Error(r.status===404?'Aucune release publiée sur ce dépôt GitHub':`HTTP ${r.status}`);
+    const rel=await r.json(),assets=rel.assets||[];
+    const zipAsset=assets.find(a=>a.name==='web-bundle.zip');
+    const apkAsset=assets.find(a=>a.name&&a.name.endsWith('.apk'));
+    const metaAsset=assets.find(a=>a.name==='update.json');
+    let remoteBuild=0,remoteNative=0,remoteVer=rel.tag_name||'';
+    if(metaAsset&&metaAsset.browser_download_url){
+      try{
+        const mr=await fetch(metaAsset.browser_download_url);
+        if(mr.ok){const mj=await mr.json();remoteBuild=Number(mj.build)||0;remoteNative=Number(mj.nativeVersionCode)||0;if(mj.appVersion)remoteVer=`v${mj.appVersion}.${remoteBuild}`}
+      }catch(e){}
+    }
+    if(!remoteBuild&&rel.tag_name){const mm=String(rel.tag_name).match(/(\d+)$/);if(mm)remoteBuild=Number(mm[1])||0}
+    if(apkAsset&&apkAsset.browser_download_url&&(!UPD.nativeCode||remoteNative>UPD.nativeCode||remoteBuild>APP_BUILD)){
+      UPD.apkUrl=apkAsset.browser_download_url;UPD.apkVer=remoteVer||rel.tag_name||'nouvelle version';
+    }else{UPD.apkUrl='';UPD.apkVer=''}
+    if(isNativeApp()&&up&&zipAsset&&zipAsset.browser_download_url&&remoteBuild>APP_BUILD){
+      UPD.st='downloading';UPD.msg=`Téléchargement automatique de la mise à jour (${remoteVer||'build '+remoteBuild})…`;renderAppCard();
+      const canReload=!document.querySelector('.sheet');
+      await up.downloadAndApplyOta({url:zipAsset.browser_download_url,reload:canReload});
+      UPD.st='ready';UPD.msg=`Mise à jour ${remoteVer||'build '+remoteBuild} installée sans perte de données ✔`;renderAppCard();
+      if(!canReload)toast('Mise à jour prête : elle s’appliquera au prochain redémarrage');
+      return;
+    }
+    UPD.st='ok';
+    if(remoteBuild>APP_BUILD)UPD.msg=`Version ${remoteVer||'build '+remoteBuild} disponible sur GitHub.`;
+    else UPD.msg=`À jour (${APP_VER} · build ${APP_BUILD}).`;
+    if(manual)toast(UPD.msg);
+  }catch(e){
+    UPD.st='error';UPD.msg=`Impossible de vérifier : ${(e&&e.message)||'hors ligne'}`;
+    if(manual)toast(UPD.msg,'err');
+  }
+  renderAppCard();
+}
+async function installPendingApk(){
+  const up=capPlugin('AppUpdater');
+  if(!UPD.apkUrl)return;
+  if(!isNativeApp()||!up){location.href=UPD.apkUrl;return}
+  UPD.st='downloading';UPD.msg='Téléchargement de l’APK…';renderAppCard();
+  try{
+    await up.downloadAndInstallApk({url:UPD.apkUrl});
+    UPD.st='ok';UPD.msg='Installateur Android ouvert : confirme « Mettre à jour » pour conserver toutes tes données.';
+  }catch(e){
+    UPD.st='error';UPD.msg=(e&&e.message)||"Échec du téléchargement de l'APK";
+    toast(UPD.msg,'err');
+  }
+  renderAppCard();
+}
 setInterval(()=>notifCheck(),60000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')notifCheck()});
-window.addEventListener('load',()=>setTimeout(()=>{notifSyncCache();notifCheck();periodicReg()},2500));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){notifCheck();if(isNativeApp())checkAppUpdate(false)}});
+window.addEventListener('load',()=>setTimeout(async()=>{await syncNativePerm();notifSyncCache();notifCheck();periodicReg();renderNotif();if(isNativeApp())setTimeout(()=>checkAppUpdate(false),1500)},2000));
 function appCardHTML(){
   let h='';
-  if(isStandalone())h+=`<p class="muted" style="margin:0 0 10px">${ic('check')} Application installée sur cet appareil.</p>`;
+  if(isNativeApp())h+=`<p class="muted" style="margin:0 0 10px">${ic('check')} Application Android native installée (mises à jour automatiques activées).</p>`;
+  else if(isStandalone())h+=`<p class="muted" style="margin:0 0 10px">${ic('check')} Application installée sur cet appareil.</p>`;
   else if(installEv)h+=`<button class="btn block" data-act="install">${ic('plus')} Installer l'application</button>`;
-  else h+=`<p class="muted" style="margin:0 0 10px">Pour l'installer sur Android : menu ⋮ de Chrome → « Installer l'application » (ou « Ajouter à l'écran d'accueil »).</p>`;
-  h+=`<p class="muted" style="margin:10px 0 0">Version ${APP_VER}</p>`;
-  h+=`<p class="muted" style="margin:10px 0 0">${persisted===true?'Stockage protégé : Android évite de supprimer automatiquement tes données.':'Stockage non protégé : si tu vides les données du navigateur, tout est effacé. Garde une sauvegarde à jour.'}</p>`;
+  else h+=`<p class="muted" style="margin:0 0 10px">Pour l'installer sur Android : télécharge l'APK depuis GitHub Actions/Releases ou menu ⋮ de Chrome → « Installer l'application ».</p>`;
+  h+=`<p class="muted" style="margin:10px 0 0">Version ${APP_VER} · build ${APP_BUILD}</p>`;
+  if(UPD.msg)h+=`<p class="muted" style="margin:6px 0 0">${esc(UPD.msg)}</p>`;
+  h+=`<button class="btn sec block" data-act="checkUpdate" style="margin-top:10px"${UPD.st==='checking'||UPD.st==='downloading'?' disabled':''}>${UPD.st==='checking'||UPD.st==='downloading'?'Mise à jour en cours…':'Vérifier les mises à jour GitHub'}</button>`;
+  if(UPD.apkUrl)h+=`<button class="btn block" data-act="installApk" style="margin-top:8px">Télécharger et installer l'APK (${esc(UPD.apkVer)})</button>`;
+  h+=`<label style="margin-top:12px">Dépôt GitHub des mises à jour</label><div class="row" style="gap:8px"><input class="ghRepoIn" value="${esc(ghRepo())}" placeholder="utilisateur/jurassic-feed" autocomplete="off" spellcheck="false"><button class="btn sec sm" data-act="saveGhRepo" style="margin-top:0">OK</button></div>`;
+  h+=`<p class="muted" style="margin:10px 0 0">${isNativeApp()?'Stockage natif Android : tes données locales restent intactes lors des mises à jour.':'Stockage local : '+(persisted===true?'protégé par le navigateur.':'si tu vides les données du navigateur, tout est effacé. Garde une sauvegarde à jour.')}</p>`;
   return h;
 }
 function backupAlert(){
@@ -1669,16 +1806,20 @@ function backupAlert(){
   return `<div class="alert warn" role="alert">${ic('alert')}<div><b>Pense à sauvegarder.</b> ${t?`Dernière sauvegarde il y a ${d} j.`:'Aucune sauvegarde sur fichier.'} Si tu vides le navigateur ou changes de téléphone, tes données seraient perdues.<div style="margin-top:10px"><button class="btn sm" data-act="backupFile">Enregistrer une sauvegarde</button></div></div></div>`;
 }
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
-  const hadSW=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{
-    if(!hadSW)return;
-    if(document.querySelector('.sheet')){toast("Nouvelle version prête : rouvre l'application");return}
-    location.reload();
-  });
-  window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').then(reg=>{
-    reg.update().catch(()=>{});
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
-  }).catch(()=>{})}catch(e){}})
+  if(isNativeApp()){
+    navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
+  }else{
+    const hadSW=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      if(!hadSW)return;
+      if(document.querySelector('.sheet')){toast("Nouvelle version prête : rouvre l'application");return}
+      location.reload();
+    });
+    window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').then(reg=>{
+      reg.update().catch(()=>{});
+      document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
+    }).catch(()=>{})}catch(e){}})
+  }
 }
 function importSheet(){
   sheet(`<h3>Importer</h3><p class="muted">Colle ici un export Jurassic Feed. Cela remplace les données actuelles.</p><textarea id="im" style="min-height:160px;font-size:.75rem"></textarea>
@@ -1734,6 +1875,11 @@ document.addEventListener('click',e=>{
     case'notifToggle':return notifToggle();
     case'notifTest':return showNotif('Jurassic Feed','Les notifications fonctionnent ✔').then(ok=>{if(!ok)toast('Impossible d\'afficher la notification','err')});
     case'install':{if(!installEv)return;installEv.prompt();installEv.userChoice.finally(()=>{installEv=null;render()});return}
+    case'checkUpdate':return checkAppUpdate(true);
+    case'installApk':return installPendingApk();
+    case'saveGhRepo':{const inp=el.closest('.appCard').querySelector('.ghRepoIn');const val=(inp?inp.value:'').trim();
+      if(!/^[\w.-]+\/[\w.-]+$/.test(val)){toast('Format attendu : utilisateur/depot','err');return}
+      try{localStorage.setItem(GH_REPO_KEY,val)}catch(e){}toast('Dépôt enregistré ✔');return}
     case'fbsave':{const t=el.closest('.syncCard').querySelector('textarea');const c=parseFbCfg(t?t.value:'');
       if(!c){toast('Configuration non reconnue : colle tout le bloc firebaseConfig','err');return}
       try{localStorage.setItem(FBCFG_KEY,JSON.stringify(c))}catch(e){}toast('Configuration enregistrée');setTimeout(()=>location.reload(),400);return}

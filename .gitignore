@@ -1,0 +1,10 @@
+node_modules/
+dist/
+android/
+release-assets/
+web-bundle.zip
+*.keystore
+*.jks
+.env
+.env.local
+.DS_Store

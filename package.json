@@ -1,0 +1,21 @@
+{
+  "name": "jurassic-feed",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "build:web": "node scripts/build-web.mjs",
+    "build": "node scripts/build-web.mjs && node --check server.js",
+    "start": "node server.js",
+    "lint": "node --check server.js && node --check scripts/build-web.mjs && node --check scripts/configure-android.mjs"
+  },
+  "dependencies": {
+    "@capacitor-firebase/authentication": "^7.5.0",
+    "@capacitor/android": "^7.6.0",
+    "@capacitor/cli": "^7.6.0",
+    "@capacitor/core": "^7.6.0",
+    "@capacitor/local-notifications": "^7.0.0",
+    "express": "^4.21.2"
+  }
+}

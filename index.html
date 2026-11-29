@@ -628,6 +628,7 @@ async function driveSync(first){
         if((d.rev||0)>(S.rev||0)){
           const th=S.theme;S=d;migrate();S.theme=th||S.theme;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
           view.animal=null;try{localStorage.removeItem(KEY+'.dirty')}catch(e){}
+          setTimeout(()=>{if(typeof notifSyncCache==='function')notifSyncCache()},200);
         }else if((d.rev||0)<(S.rev||0))push=true;
       }
       DRV.fileId=f.id;DRV.mod=f.modifiedTime;
@@ -1630,19 +1631,74 @@ const APP_BUILD=1;
 const APP_GH_REPO='MycsLeLapHein/jurassic-feed';
 const NOTIF_KEY=KEY+'.notif',GH_REPO_KEY=KEY+'.ghrepo',UPD_LAST_KEY=KEY+'.updchk';
 const NOTIF_CH='jf-reminders';
-var notifT=null,nativeNotifPerm='prompt';
+const NOTIF_SOUNDS=[
+  {id:'default',name:'Son par défaut du téléphone',ch:'jf-reminders',file:''},
+  {id:'jf_goutte',name:"Goutte d'eau",ch:'jf-reminders-goutte',file:'jf_goutte.wav'},
+  {id:'jf_carillon',name:'Carillon doux',ch:'jf-reminders-carillon',file:'jf_carillon.wav'},
+  {id:'jf_criquet',name:'Criquet',ch:'jf-reminders-criquet',file:'jf_criquet.wav'},
+  {id:'jf_jungle',name:'Écho jungle',ch:'jf-reminders-jungle',file:'jf_jungle.wav'},
+  {id:'jf_cristal',name:'Cristal',ch:'jf-reminders-cristal',file:'jf_cristal.wav'},
+  {id:'jf_tambour',name:'Tambour zen',ch:'jf-reminders-tambour',file:'jf_tambour.wav'}
+];
+const notifSoundObj=id=>NOTIF_SOUNDS.find(s=>s.id===id)||NOTIF_SOUNDS[0];
+var notifT=null,nativeNotifPerm='prompt',_ac=null;
+const NOTIF_DIAG={nextAt:null,nextCount:0,scheduled:0,exactAllowed:true,batteryUnrestricted:true};
 const UPD={st:'idle',msg:'',apkUrl:'',apkVer:'',nativeCode:0,checked:0};
 const ghRepo=()=>{try{const r=(localStorage.getItem(GH_REPO_KEY)||'').trim();return /^[\w.-]+\/[\w.-]+$/.test(r)?r:APP_GH_REPO}catch(e){return APP_GH_REPO}};
-const notifCfg=()=>{try{return {on:false,hour:9,...JSON.parse(localStorage.getItem(NOTIF_KEY)||'{}')}}catch(e){return {on:false,hour:9}}};
+const notifCfg=()=>{try{return {on:false,hour:9,sound:'default',...JSON.parse(localStorage.getItem(NOTIF_KEY)||'{}')}}catch(e){return {on:false,hour:9,sound:'default'}}};
 const setNotif=c=>{try{localStorage.setItem(NOTIF_KEY,JSON.stringify(c))}catch(e){}};
 const notifSupported=()=>isNativeApp()?!!capPlugin('LocalNotifications'):('Notification' in window);
 const notifPerm=()=>isNativeApp()?nativeNotifPerm:(('Notification' in window)?Notification.permission:'denied');
 const notifOK=()=>notifSupported()&&notifPerm()==='granted'&&notifCfg().on;
-const dueItems=()=>S.tasks.filter(t=>A(t.aid)&&A(t.aid).status==='alive').map(t=>({ts:startDay(taskDue(t)).getTime(),label:`${taskName(t)} · ${A(t.aid).name}`}));
+const dueItems=()=>{
+  const out=S.tasks.filter(t=>A(t.aid)&&A(t.aid).status==='alive').map(t=>({ts:startDay(taskDue(t)).getTime(),label:`${taskName(t)} · ${A(t.aid).name}`}));
+  (S.plans||[]).forEach(p=>{
+    const a=A(p.aid);if(!a||a.status!=='alive'||!p.date)return;
+    const d=new Date(p.date+'T00:00');if(isNaN(d.getTime()))return;
+    const lblP=p.note||((EVK&&EVK[p.kind]&&EVK[p.kind].n)||'Événement');
+    out.push({ts:startDay(d).getTime(),label:`${lblP} · ${a.name}`});
+  });
+  return out;
+};
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function playNotifSound(id){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    if(!_ac)_ac=new AC();
+    if(_ac.state==='suspended')_ac.resume();
+    const ctx=_ac,now=ctx.currentTime+0.02;
+    const beep=(t0,f0,f1,dur,vol,type='sine')=>{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type=type;o.frequency.setValueAtTime(f0,t0);
+      if(f1&&f1!==f0)o.frequency.exponentialRampToValueAtTime(f1,t0+dur*0.65);
+      g.gain.setValueAtTime(0.0001,t0);
+      g.gain.linearRampToValueAtTime(vol,t0+0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+      o.connect(g);g.connect(ctx.destination);o.start(t0);o.stop(t0+dur+0.02);
+    };
+    switch(id){
+      case'jf_goutte':beep(now,520,1280,0.16,0.28);beep(now+0.17,740,1620,0.14,0.18);break;
+      case'jf_carillon':beep(now,1046.5,1046.5,0.45,0.22);beep(now,2093,2093,0.22,0.06);beep(now+0.16,1318.5,1318.5,0.6,0.24);break;
+      case'jf_criquet':[0,0.2,0.4].forEach(d=>{for(let k=0;k<4;k++)beep(now+d+k*0.028,3950,4250,0.022,0.09)});break;
+      case'jf_jungle':beep(now,783.99,783.99,0.22,0.22,'triangle');beep(now+0.14,987.77,987.77,0.24,0.24,'triangle');beep(now+0.29,1174.66,1174.66,0.42,0.26,'triangle');break;
+      case'jf_cristal':beep(now,880,880,0.3,0.16);beep(now+0.09,1108.73,1108.73,0.32,0.18);beep(now+0.18,1318.51,1318.51,0.36,0.2);beep(now+0.28,1760,1760,0.52,0.22);break;
+      case'jf_tambour':beep(now,293.66,293.66,0.42,0.32);beep(now,587.33,587.33,0.2,0.09);beep(now+0.22,440,440,0.55,0.34);beep(now+0.22,880,880,0.24,0.09);break;
+      default:beep(now,880,880,0.22,0.18);break;
+    }
+  }catch(e){}
+}
+async function ensureNotifChannel(ln,snd){
+  const ch={id:snd.ch,name:snd.file?`Rappels · ${snd.name}`:'Rappels Jurassic Feed',description:'Rappels quotidiens de repas et soins',importance:4,visibility:1,vibration:true};
+  if(snd.file)ch.sound=snd.file;
+  await ln.createChannel(ch).catch(()=>{});
+}
 async function syncNativePerm(){
   const ln=capPlugin('LocalNotifications');if(!isNativeApp()||!ln)return;
   try{const r=await ln.checkPermissions();nativeNotifPerm=r&&r.display==='granted'?'granted':r&&r.display==='denied'?'denied':'prompt'}catch(e){}
+  const up=capPlugin('AppUpdater');
+  if(up&&typeof up.getAlarmDiagnostics==='function'){
+    try{const d=await up.getAlarmDiagnostics();if(d){NOTIF_DIAG.exactAllowed=!!d.exactAllowed;NOTIF_DIAG.batteryUnrestricted=!!d.batteryUnrestricted}}catch(e){}
+  }
 }
 async function syncNativeNotifs(){
   const ln=capPlugin('LocalNotifications');if(!isNativeApp()||!ln||!S)return;
@@ -1650,10 +1706,11 @@ async function syncNativeNotifs(){
     await syncNativePerm();
     const cancelIds=[];for(let i=0;i<30;i++)cancelIds.push({id:1000+i});
     await ln.cancel({notifications:cancelIds}).catch(()=>{});
-    if(!notifOK())return;
-    await ln.createChannel({id:NOTIF_CH,name:'Rappels Jurassic Feed',description:'Rappels quotidiens de repas et soins',importance:4,visibility:1,vibration:true}).catch(()=>{});
-    const cfg=notifCfg(),items=dueItems();
-    if(!items.length)return;
+    NOTIF_DIAG.nextAt=null;NOTIF_DIAG.nextCount=0;NOTIF_DIAG.scheduled=0;
+    if(!notifOK()){renderNotif();return}
+    const cfg=notifCfg(),snd=notifSoundObj(cfg.sound),items=dueItems();
+    await ensureNotifChannel(ln,snd);
+    if(!items.length){renderNotif();return}
     const now=new Date(),list=[];
     for(let off=0;off<30;off++){
       const fire=new Date(now.getFullYear(),now.getMonth(),now.getDate()+off,cfg.hour,0,0,0);
@@ -1661,12 +1718,17 @@ async function syncNativeNotifs(){
       const dayTs=startDay(fire).getTime();
       const due=items.filter(i=>i.ts<=dayTs);
       if(!due.length)continue;
+      if(!NOTIF_DIAG.nextAt){NOTIF_DIAG.nextAt=fire.getTime();NOTIF_DIAG.nextCount=due.length}
       const late=due.filter(i=>i.ts<dayTs).length;
       const title=`Jurassic Feed · ${due.length} à faire${late?` (${late} en retard)`:''}`;
       const body=due.slice(0,4).map(i=>i.label).join('\n')+(due.length>4?`\n+ ${due.length-4} autres`:'');
-      list.push({id:1000+off,title,body,largeBody:body,channelId:NOTIF_CH,schedule:{at:fire,allowWhileIdle:true}});
+      const n={id:1000+off,title,body,largeBody:body,channelId:snd.ch,schedule:{at:fire.toISOString(),allowWhileIdle:true}};
+      if(snd.file)n.sound=snd.file;
+      list.push(n);
     }
     if(list.length)await ln.schedule({notifications:list});
+    NOTIF_DIAG.scheduled=list.length;
+    renderNotif();
   }catch(e){}
 }
 async function cacheLast(){try{const c=await caches.open('jf-data');const r=await c.match('jf-due.json');if(r){const o=await r.json();return o.last||''}}catch(e){}return ''}
@@ -1680,14 +1742,18 @@ async function notifSyncCache(){
   }catch(e){}
 }
 async function showNotif(title,body){
+  const snd=notifSoundObj(notifCfg().sound);
   if(isNativeApp()){
     const ln=capPlugin('LocalNotifications');if(!ln)return false;
     try{
-      await ln.createChannel({id:NOTIF_CH,name:'Rappels Jurassic Feed',description:'Rappels quotidiens de repas et soins',importance:4,visibility:1,vibration:true}).catch(()=>{});
-      await ln.schedule({notifications:[{id:9999,title,body,largeBody:body,channelId:NOTIF_CH,schedule:{at:new Date(Date.now()+1500),allowWhileIdle:true}}]});
+      await ensureNotifChannel(ln,snd);
+      const n={id:9999,title,body,largeBody:body,channelId:snd.ch,schedule:{at:new Date(Date.now()+1500).toISOString(),allowWhileIdle:true}};
+      if(snd.file)n.sound=snd.file;
+      await ln.schedule({notifications:[n]});
       return true;
     }catch(e){return false}
   }
+  if(snd.id!=='default')playNotifSound(snd.id);
   const opt={body,icon:'icon-192.png',badge:'icon-192.png',tag:'jf-daily'};
   try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg){await reg.showNotification(title,opt);return true}}catch(e){}
   try{new Notification(title,opt);return true}catch(e){}
@@ -1735,11 +1801,26 @@ function notifCardHTML(){
   if(!denied){
     h+=`<button class="btn ${cfg.on?'sec':''} block" data-act="notifToggle">${ic('alert')} ${active?'Désactiver les notifications':'Activer les notifications'}</button>`;
     if(active){
-      h+=`<label>Heure du rappel</label><select data-act="notifHour">${Array.from({length:18},(_,i)=>i+5).map(x=>`<option value="${x}" ${x===cfg.hour?'selected':''}>${x} h</option>`).join('')}</select>
-      <button class="btn sec block" data-act="notifTest" style="margin-top:8px">Envoyer une notification de test</button>`;
+      h+=`<label>Heure du rappel</label><select data-act="notifHour">${Array.from({length:18},(_,i)=>i+5).map(x=>`<option value="${x}" ${x===cfg.hour?'selected':''}>${x} h</option>`).join('')}</select>`;
+    }
+    h+=`<label>Son de notification</label><div class="row" style="gap:8px"><select data-act="notifSound" class="sp">${NOTIF_SOUNDS.map(s=>`<option value="${s.id}" ${s.id===(cfg.sound||'default')?'selected':''}>${esc(s.name)}</option>`).join('')}</select><button class="btn sec sm" data-act="notifPreview" style="margin-top:0">Écouter</button></div>`;
+    if(active){
+      h+=`<button class="btn sec block" data-act="notifTest" style="margin-top:8px">Envoyer une notification de test</button>`;
+      if(isNativeApp()){
+        if(NOTIF_DIAG.nextAt){
+          const d=new Date(NOTIF_DIAG.nextAt);
+          const dayLbl=startDay(d).getTime()===startDay(new Date()).getTime()?"aujourd'hui":d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+          h+=`<p class="muted" style="margin:10px 0 0;font-size:.85rem">${ic('check')} Prochain rappel programmé : <b>${dayLbl} à ${cfg.hour} h</b> (${NOTIF_DIAG.nextCount} tâche${NOTIF_DIAG.nextCount>1?'s':''}).</p>`;
+        }else{
+          h+=`<p class="muted" style="margin:10px 0 0;font-size:.85rem">Aucun rappel à programmer : ajoute d'abord une tâche sur un animal ou un événement dans l'Agenda.</p>`;
+        }
+        if(!NOTIF_DIAG.batteryUnrestricted){
+          h+=`<button class="btn sec block" data-act="batteryExempt" style="margin-top:8px">Autoriser en arrière-plan (batterie Android)</button>`;
+        }
+      }
     }
   }
-  h+=`<p class="muted" style="margin:12px 0 0;font-size:.85rem">${isNativeApp()?"Application Android : les rappels sont programmés au niveau du système Android et s'affichent même lorsque l'application est fermée.":"Sans serveur, l'alerte part quand l'application est ouverte ou rouverte après l'heure choisie ; Android peut aussi la réveiller de temps en temps en arrière-plan quand elle est installée, sans garantie."}</p>`;
+  h+=`<p class="muted" style="margin:12px 0 0;font-size:.85rem">${isNativeApp()?"Application Android : les rappels utilisent les alarmes exactes Android et s'affichent même lorsque l'application est fermée.":"Sans serveur, l'alerte part quand l'application est ouverte ou rouverte après l'heure choisie ; Android peut aussi la réveiller de temps en temps en arrière-plan quand elle est installée, sans garantie."}</p>`;
   return h;
 }
 function renderNotif(){document.querySelectorAll('.notifCard').forEach(c=>c.innerHTML=notifCardHTML())}
@@ -1892,6 +1973,8 @@ document.addEventListener('click',e=>{
     case'setTheme':S.theme=el.dataset.v;save();applyTheme();render();return;
     case'rainbowRoll':HUE=Math.floor(Math.random()*360);applyTheme();return;
     case'notifToggle':return notifToggle();
+    case'notifPreview':return playNotifSound(notifCfg().sound||'default');
+    case'batteryExempt':{const up=capPlugin('AppUpdater');if(up&&typeof up.requestBatteryExemption==='function')up.requestBatteryExemption().then(()=>setTimeout(()=>{syncNativePerm().then(renderNotif)},1500)).catch(()=>{});return}
     case'notifTest':return showNotif('Jurassic Feed','Les notifications fonctionnent ✔').then(ok=>{if(!ok)toast('Impossible d\'afficher la notification','err')});
     case'install':{if(!installEv)return;installEv.prompt();installEv.userChoice.finally(()=>{installEv=null;render()});return}
     case'checkUpdate':return checkAppUpdate(true);
@@ -1917,6 +2000,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.act==='jAnimal'){view.ja=el.value;render()}
   if(el.dataset.act==='statAnimal'){view.sa=el.value;render()}
   if(el.dataset.act==='notifHour'){const c=notifCfg();c.hour=+el.value;c.last='';setNotif(c);notifSyncCache();toast('Heure enregistrée ✔')}
+  if(el.dataset.act==='notifSound'){const c=notifCfg();c.sound=el.value;setNotif(c);playNotifSound(c.sound);notifSyncCache();toast(`Son : ${notifSoundObj(c.sound).name} ✔`)}
 });
 document.addEventListener('input',e=>{
   if(e.target.dataset.act==='search'){view.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(p,p)}

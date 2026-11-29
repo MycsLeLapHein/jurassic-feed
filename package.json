@@ -8,7 +8,7 @@
     "build:web": "node scripts/build-web.mjs",
     "build": "node scripts/build-web.mjs && node --check server.js",
     "start": "node server.js",
-    "lint": "node --check server.js && node --check scripts/build-web.mjs && node --check scripts/configure-android.mjs"
+    "lint": "node --check server.js && node --check scripts/build-web.mjs && node --check scripts/configure-android.mjs && node --check scripts/generate-sounds.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^7.5.0",

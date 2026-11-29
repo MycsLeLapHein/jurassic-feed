@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateNotificationSounds } from './generate-sounds.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -32,13 +33,16 @@ for (const file of ['MainActivity.java', 'AppUpdaterPlugin.java']) {
   );
 }
 
-// 2. Copy monochrome notification icon drawable
+// 2. Copy monochrome notification icon drawable and generate 6 custom notification sounds
 const drawableDir = path.join(mainDir, 'res', 'drawable');
 fs.mkdirSync(drawableDir, { recursive: true });
 fs.copyFileSync(
   path.join(androidSrcDir, 'ic_stat_jurassic.xml'),
   path.join(drawableDir, 'ic_stat_jurassic.xml')
 );
+const rawDir = path.join(mainDir, 'res', 'raw');
+const sounds = generateNotificationSounds(rawDir);
+console.log(`Generated ${sounds.length} Android notification sounds in res/raw/`);
 
 // 3. Replace default Capacitor launcher icons with Jurassic Feed icons
 const icon512 = path.join(rootDir, 'icon-512.png');
@@ -88,7 +92,9 @@ const requiredPermissions = [
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.RECEIVE_BOOT_COMPLETED',
   'android.permission.SCHEDULE_EXACT_ALARM',
+  'android.permission.USE_EXACT_ALARM',
   'android.permission.WAKE_LOCK',
+  'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
   'android.permission.REQUEST_INSTALL_PACKAGES',
 ];
 const missingPerms = requiredPermissions

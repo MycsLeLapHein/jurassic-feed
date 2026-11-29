@@ -1,6 +1,7 @@
 package com.jurassicfeed.app;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -11,7 +12,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import androidx.core.content.pm.PackageInfoCompat;
 import com.getcapacitor.JSObject;
@@ -59,6 +62,67 @@ public class AppUpdaterPlugin extends Plugin {
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("Impossible de lire les infos de l'application: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void getAlarmDiagnostics(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            boolean exactAllowed = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                exactAllowed = am != null && am.canScheduleExactAlarms();
+            }
+            boolean batteryUnrestricted = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                batteryUnrestricted = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+            }
+            JSObject ret = new JSObject();
+            ret.put("exactAllowed", exactAllowed);
+            ret.put("batteryUnrestricted", batteryUnrestricted);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Diagnostic impossible: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void requestBatteryExemption(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            Intent intent;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+            } else {
+                intent = new Intent(Settings.ACTION_SETTINGS);
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Activity activity = getActivity();
+            if (activity != null) {
+                activity.runOnUiThread(() -> {
+                    try {
+                        activity.startActivity(intent);
+                        call.resolve();
+                    } catch (Exception ex) {
+                        try {
+                            Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            activity.startActivity(fallback);
+                            call.resolve();
+                        } catch (Exception ex2) {
+                            call.reject("Impossible d'ouvrir les réglages batterie: " + ex2.getMessage(), ex2);
+                        }
+                    }
+                });
+            } else {
+                ctx.startActivity(intent);
+                call.resolve();
+            }
+        } catch (Exception e) {
+            call.reject("Impossible d'ouvrir les réglages batterie: " + e.getMessage(), e);
         }
     }
 

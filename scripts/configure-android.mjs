@@ -23,10 +23,11 @@ const versionCode = Number(versionInfo.nativeVersionCode || versionInfo.build ||
 const versionName = `${versionInfo.appVersion}.${versionInfo.build}`;
 
 // 1. Copy custom native Java classes (MainActivity + AppUpdaterPlugin)
+const androidSrcDir = path.join(rootDir, 'android-src');
 fs.mkdirSync(javaPkgDir, { recursive: true });
 for (const file of ['MainActivity.java', 'AppUpdaterPlugin.java']) {
   fs.copyFileSync(
-    path.join(rootDir, 'native', 'android', file),
+    path.join(androidSrcDir, file),
     path.join(javaPkgDir, file)
   );
 }
@@ -35,7 +36,7 @@ for (const file of ['MainActivity.java', 'AppUpdaterPlugin.java']) {
 const drawableDir = path.join(mainDir, 'res', 'drawable');
 fs.mkdirSync(drawableDir, { recursive: true });
 fs.copyFileSync(
-  path.join(rootDir, 'native', 'android', 'ic_stat_jurassic.xml'),
+  path.join(androidSrcDir, 'ic_stat_jurassic.xml'),
   path.join(drawableDir, 'ic_stat_jurassic.xml')
 );
 
@@ -103,7 +104,7 @@ if (missingPerms.length > 0) {
 }
 
 // 6. Copy shared debug keystore so every GitHub Actions build has the exact same signature (preserves data on updates)
-const debugKeystoreSrc = path.join(rootDir, 'native', 'android', 'debug.keystore');
+const debugKeystoreSrc = path.join(androidSrcDir, 'debug.keystore');
 if (fs.existsSync(debugKeystoreSrc)) {
   fs.copyFileSync(debugKeystoreSrc, path.join(appDir, 'debug.keystore'));
 }

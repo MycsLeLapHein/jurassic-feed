@@ -23,7 +23,7 @@ app.use((req, res, next) => {
     BLOCKED_PATHS.has(req.path) ||
     req.path.startsWith('/node_modules') ||
     req.path.startsWith('/scripts') ||
-    req.path.startsWith('/native') ||
+    req.path.startsWith('/android-src') ||
     req.path.startsWith('/android') ||
     req.path.startsWith('/dist') ||
     req.path.startsWith('/.')

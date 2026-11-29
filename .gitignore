@@ -4,7 +4,10 @@ android/
 release-assets/
 web-bundle.zip
 *.keystore
+!native/android/debug.keystore
 *.jks
 .env
 .env.local
 .DS_Store
+bun.lock
+public/assets/aistudio/

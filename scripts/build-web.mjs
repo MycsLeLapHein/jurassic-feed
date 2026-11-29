@@ -23,7 +23,7 @@ const appVersion = verMatch ? verMatch[1] : '2.6';
 
 const buildNum = Math.max(1, Number.parseInt(process.env.BUILD_NUM || process.env.GITHUB_RUN_NUMBER || '1', 10) || 1);
 const nativeVersionCode = Math.max(1, Number.parseInt(process.env.NATIVE_VERSION_CODE || String(buildNum), 10) || buildNum);
-const ghRepo = (process.env.GITHUB_REPOSITORY || 'mycslelahein/jurassic-feed').trim();
+const ghRepo = (process.env.GITHUB_REPOSITORY || 'MycsLeLapHein/jurassic-feed').trim();
 
 html = html.replace(
   /const\s+APP_BUILD\s*=\s*\d+\s*;/,

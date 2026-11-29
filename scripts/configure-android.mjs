@@ -102,7 +102,13 @@ if (missingPerms.length > 0) {
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }
 
-// 6. Patch android/app/build.gradle with versionCode, versionName, and keystore signing
+// 6. Copy shared debug keystore so every GitHub Actions build has the exact same signature (preserves data on updates)
+const debugKeystoreSrc = path.join(rootDir, 'native', 'android', 'debug.keystore');
+if (fs.existsSync(debugKeystoreSrc)) {
+  fs.copyFileSync(debugKeystoreSrc, path.join(appDir, 'debug.keystore'));
+}
+
+// 7. Patch android/app/build.gradle with versionCode, versionName, and deterministic signing
 const buildGradlePath = path.join(appDir, 'build.gradle');
 let gradle = fs.readFileSync(buildGradlePath, 'utf8');
 gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
@@ -110,6 +116,15 @@ gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`)
 
 if (!gradle.includes('signingConfigs')) {
   const signingBlock = `    signingConfigs {
+        debug {
+            def sharedKs = file("debug.keystore")
+            if (sharedKs.exists()) {
+                storeFile sharedKs
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
         release {
             def ksPath = System.getenv("KEYSTORE_FILE")
             if (ksPath != null && !ksPath.isEmpty() && file(ksPath).exists()) {
@@ -121,6 +136,9 @@ if (!gradle.includes('signingConfigs')) {
         }
     }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             def ksPath = System.getenv("KEYSTORE_FILE")
             if (ksPath != null && !ksPath.isEmpty() && file(ksPath).exists()) {
@@ -138,7 +156,7 @@ if (!gradle.includes('signingConfigs')) {
 }
 fs.writeFileSync(buildGradlePath, gradle, 'utf8');
 
-// 7. Copy google-services.json if provided in project root
+// 8. Copy google-services.json if provided in project root
 const rootGoogleServices = path.join(rootDir, 'google-services.json');
 if (fs.existsSync(rootGoogleServices)) {
   fs.copyFileSync(rootGoogleServices, path.join(appDir, 'google-services.json'));

@@ -1,9 +1,8 @@
-name: Build Android APK & Auto-Update Release
+name: Build Jurassic Feed Android APK
 
 on:
   push:
-    branches:
-      - main
+    branches: [ main, master ]
     paths-ignore:
       - 'README.md'
       - 'docs/**'
@@ -13,8 +12,8 @@ permissions:
   contents: write
 
 jobs:
-  build-android:
-    name: Build APK + OTA Bundle
+  build-apk:
+    name: Build APK & Mise à jour auto
     runs-on: ubuntu-latest
 
     steps:
@@ -25,7 +24,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -33,32 +31,37 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build web bundle & metadata
-        env:
-          BUILD_NUM: ${{ github.run_number }}
-          NATIVE_VERSION_CODE: ${{ github.run_number }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: npm run build:web
-
-      - name: Create OTA web-bundle.zip
+      - name: Accept Android SDK licenses
         run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Compute version metadata & build web bundle
+        id: version
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          VERSION_CODE=$((100 + ${{ github.run_number }}))
+          BUILD_NUM="$VERSION_CODE" NATIVE_VERSION_CODE="$VERSION_CODE" npm run build:web
+          APP_VER=$(node -p "require('./dist/version.json').appVersion")
+          VERSION_NAME="${APP_VER}.${{ github.run_number }}"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           mkdir -p release-assets
           (cd dist && zip -r ../release-assets/web-bundle.zip .)
           cp dist/version.json release-assets/update.json
 
       - name: Generate and configure Capacitor Android project
-        env:
-          BUILD_NUM: ${{ github.run_number }}
-          NATIVE_VERSION_CODE: ${{ github.run_number }}
         run: |
           npx cap add android
           npx cap sync android
           node scripts/configure-android.mjs
 
-      - name: Configure Firebase google-services.json (if secret set)
+      - name: Configure Firebase google-services.json (optional)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
@@ -68,74 +71,53 @@ jobs:
             else
               printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
             fi
-            echo "google-services.json installé depuis le secret GitHub."
-          elif [ -f android/app/google-services.json ]; then
-            echo "google-services.json trouvé dans le dépôt."
-          else
-            echo "Aucun google-services.json configuré (la synchro locale fonctionne ; ajoute GOOGLE_SERVICES_JSON pour la connexion Google native dans l'APK)."
           fi
 
-      - name: Decode signing keystore & build APK
+      - name: Build Android APK (fixed signature, zero secrets needed)
         id: apk
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          APP_VER=$(node -p "require('./dist/version.json').appVersion")
-          BUILD_NUM=$(node -p "require('./dist/version.json').build")
-          echo "tag=v${APP_VER}.${BUILD_NUM}" >> "$GITHUB_OUTPUT"
-          echo "version=${APP_VER}.${BUILD_NUM}" >> "$GITHUB_OUTPUT"
+          (cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon)
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/jurassic-feed.apk
+          SHA1=$(keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null | grep -m1 "SHA1:" | sed 's/.*SHA1: //' || true)
+          echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
 
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$PWD/android/release.keystore"
-            export KEYSTORE_FILE="$PWD/android/release.keystore"
-            SHA1=$(keytool -list -v -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep -m1 "SHA1:" | sed 's/.*SHA1: //')
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
-            (cd android && chmod +x gradlew && ./gradlew assembleRelease)
-            cp android/app/build/outputs/apk/release/app-release.apk release-assets/jurassic-feed.apk
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            (cd android && chmod +x gradlew && ./gradlew assembleDebug)
-            cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/jurassic-feed.apk
-            SHA1=$(keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null | grep -m1 "SHA1:" | sed 's/.*SHA1: //' || true)
-            echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload GitHub Actions Artifact
+      - name: Upload jurassic-feed-apk artifact
         uses: actions/upload-artifact@v4
         with:
-          name: jurassic-feed-apk-${{ steps.apk.outputs.tag }}
-          path: |
-            release-assets/jurassic-feed.apk
-            release-assets/web-bundle.zip
-            release-assets/update.json
-          retention-days: 90
+          name: jurassic-feed-apk
+          path: release-assets/jurassic-feed.apk
+          retention-days: 30
 
-      - name: Publish GitHub Release (for automatic in-app updates)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.apk.outputs.tag }}
-          name: Jurassic Feed ${{ steps.apk.outputs.tag }}
-          make_latest: true
-          generate_release_notes: true
-          files: |
-            release-assets/jurassic-feed.apk
-            release-assets/web-bundle.zip
-            release-assets/update.json
+      - name: Publish latest GitHub Release for automatic updates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest
+          git push origin latest --force
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest \
+              --title "Jurassic Feed v${VERSION_NAME}" \
+              --notes "Mise à jour automatique v${VERSION_NAME} (build ${VERSION_CODE}) — ${COMMIT_MSG}" \
+              --latest
+            gh release upload latest release-assets/jurassic-feed.apk release-assets/web-bundle.zip release-assets/update.json --clobber
+          else
+            gh release create latest release-assets/jurassic-feed.apk release-assets/web-bundle.zip release-assets/update.json \
+              --title "Jurassic Feed v${VERSION_NAME}" \
+              --notes "Mise à jour automatique v${VERSION_NAME} (build ${VERSION_CODE}) — ${COMMIT_MSG}" \
+              --latest
+          fi
 
       - name: Write Build Summary
         run: |
           {
-            echo "## Jurassic Feed Android Build (${{ steps.apk.outputs.tag }})"
+            echo "## Jurassic Feed APK v${{ steps.version.outputs.name }}"
             echo ""
-            if [ "${{ steps.apk.outputs.signed }}" = "true" ]; then
-              echo "- **Signature** : APK Release signé avec ton keystore permanent (les mises à jour conservent 100 % des données)."
-            else
-              echo "- **Signature** : APK Debug de test (ajoute les 4 secrets \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`KEY_ALIAS\`, \`KEY_PASSWORD\` dans *Settings → Secrets → Actions* pour signer définitivement tes releases)."
-            fi
-            echo "- **Empreinte SHA-1 (pour Firebase Android)** : \`${{ steps.apk.outputs.sha1 }}\`"
-            echo "- **Téléchargement direct** : disponible ci-dessous dans **Artifacts** et dans l'onglet **Releases**."
+            echo "- **Téléchargement APK** : dans **Artifacts** (\`jurassic-feed-apk\`) ci-dessous ou dans **Releases → latest**."
+            echo "- **Signature fixe** : les mises à jour s'installent par-dessus l'ancienne version sans perte de données (aucun secret requis)."
+            echo "- **Empreinte SHA-1 (fixe, pour Firebase Android)** : \`${{ steps.apk.outputs.sha1 }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

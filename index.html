@@ -1606,7 +1606,7 @@ if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().the
    plus mise à jour web OTA automatique (0 clic, 0 perte de données) et installateur APK via GitHub Releases. */
 const APP_VER='2.6';
 const APP_BUILD=1;
-const APP_GH_REPO='mycslelahein/jurassic-feed';
+const APP_GH_REPO='MycsLeLapHein/jurassic-feed';
 const NOTIF_KEY=KEY+'.notif',GH_REPO_KEY=KEY+'.ghrepo',UPD_LAST_KEY=KEY+'.updchk';
 const NOTIF_CH='jf-reminders';
 var notifT=null,nativeNotifPerm='prompt';
@@ -1738,17 +1738,15 @@ async function checkAppUpdate(manual=false){
     const rel=await r.json(),assets=rel.assets||[];
     const zipAsset=assets.find(a=>a.name==='web-bundle.zip');
     const apkAsset=assets.find(a=>a.name&&a.name.endsWith('.apk'));
-    const metaAsset=assets.find(a=>a.name==='update.json');
-    let remoteBuild=0,remoteNative=0,remoteVer=rel.tag_name||'';
-    if(metaAsset&&metaAsset.browser_download_url){
-      try{
-        const mr=await fetch(metaAsset.browser_download_url);
-        if(mr.ok){const mj=await mr.json();remoteBuild=Number(mj.build)||0;remoteNative=Number(mj.nativeVersionCode)||0;if(mj.appVersion)remoteVer=`v${mj.appVersion}.${remoteBuild}`}
-      }catch(e){}
-    }
+    const relText=`${rel.name||''} ${rel.body||''} ${rel.tag_name||''}`;
+    const bMatch=relText.match(/build\s+(\d+)/i);
+    const vMatch=relText.match(/v(\d+\.\d+(?:\.\d+)?)/i);
+    let remoteBuild=bMatch?Number(bMatch[1])||0:0;
     if(!remoteBuild&&rel.tag_name){const mm=String(rel.tag_name).match(/(\d+)$/);if(mm)remoteBuild=Number(mm[1])||0}
-    if(apkAsset&&apkAsset.browser_download_url&&(!UPD.nativeCode||remoteNative>UPD.nativeCode||remoteBuild>APP_BUILD)){
-      UPD.apkUrl=apkAsset.browser_download_url;UPD.apkVer=remoteVer||rel.tag_name||'nouvelle version';
+    const remoteNative=remoteBuild;
+    const remoteVer=vMatch?`v${vMatch[1]}`:(rel.name||rel.tag_name||'nouvelle version');
+    if(apkAsset&&apkAsset.browser_download_url&&((UPD.nativeCode&&remoteNative>UPD.nativeCode)||remoteBuild>APP_BUILD)){
+      UPD.apkUrl=apkAsset.browser_download_url;UPD.apkVer=remoteVer;
     }else{UPD.apkUrl='';UPD.apkVer=''}
     if(isNativeApp()&&up&&zipAsset&&zipAsset.browser_download_url&&remoteBuild>APP_BUILD){
       UPD.st='downloading';UPD.msg=`Téléchargement automatique de la mise à jour (${remoteVer||'build '+remoteBuild})…`;renderAppCard();

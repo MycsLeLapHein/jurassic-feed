@@ -1,8 +1,9 @@
 # 🦎 Jurassic Feed
 
-Application de suivi d'animaux, pensée d'abord pour le smartphone : escargots, araignées, serpents, isopodes, mantes, scorpions, phasmes, lézards, amphibiens, mais aussi chiens, chats, oiseaux et rongeurs.
+Application de suivi d'animaux pensée pour le smartphone : escargots, araignées, serpents, isopodes, mantes, scorpions, phasmes, lézards, amphibiens, mais aussi chiens, chats, oiseaux et rongeurs.
 
-👉 **Utiliser l'application : https://mycslelahein.github.io/jurassic-feed/**
+- 📱 **Télécharger l'APK Android (dernière version) : https://github.com/MycsLeLapHein/jurassic-feed/releases/download/latest/jurassic-feed.apk**
+- 🌐 **Version web (PWA) : https://mycslelaphein.github.io/jurassic-feed/**
 
 ## Fonctions
 
@@ -10,35 +11,56 @@ Application de suivi d'animaux, pensée d'abord pour le smartphone : escargots, 
 - **Journal** : repas, eau, mues, poids, taille, nettoyage, santé, reproduction, température et humidité
 - **Adaptée à chaque animal** : mue, ponte et éclosion pour les exotiques et les oiseaux ; chaleurs, gestation, mise bas et sevrage pour les mammifères (chiens, chats, rongeurs, lapins…)
 - **Fiches d'élevage** conseillées par catégorie, toutes modifiables
-- **Suivi vétérinaire** : motif, diagnostic, médicaments, prix, vétérinaire, prochain rendez-vous, et total des frais par animal
-- **Rappels** : tous les X jours ou certains jours de la semaine, avec notifications
+- **Suivi vétérinaire** : motif, diagnostic, médicaments, prix, vétérinaire, prochain rendez-vous et total des frais par animal
+- **Rappels & notifications** : tous les X jours ou certains jours de la semaine, plus les événements d'Agenda et rendez-vous vétérinaires, avec **6 sons de notification au choix**
 - **Agenda** des mues, pontes, éclosions, mises bas, rendez-vous et événements planifiés
 - **Généalogie** et lignées
 - **Courbes et statistiques** : poids, taille, température, humidité, frais vétérinaires
-- Thème sombre ou clair
+- **Thème** sombre ou clair
 
 ## Installation sur téléphone
 
-Ouvre le lien ci-dessus dans Chrome (Android), puis menu ⋮ → **Installer l'application**. Elle s'ouvre ensuite comme une vraie application, avec son icône, et fonctionne hors connexion.
+### Application Android (APK — recommandé)
 
-## Tes données
+1. Télécharge le fichier **[jurassic-feed.apk](https://github.com/MycsLeLapHein/jurassic-feed/releases/download/latest/jurassic-feed.apk)** depuis ton téléphone (ou via la page **[Releases](https://github.com/MycsLeLapHein/jurassic-feed/releases/tag/latest)**).
+2. Ouvre le fichier téléchargé et autorise l'installation depuis cette source si Android le demande.
+3. L'application s'installe comme une vraie appli Android, fonctionne hors connexion et gère les notifications natives ainsi que les mises à jour directement dans l'appli.
 
-- Elles sont enregistrées sur ton appareil et fonctionnent sans connexion.
-- Avec la connexion Google, elles sont aussi synchronisées automatiquement dans un espace personnel (Firebase) : tu retrouves ton suivi sur tous tes appareils, toujours dans son dernier état.
-- Chaque compte ne peut lire que ses propres données.
-- Tu peux à tout moment faire une sauvegarde dans un fichier (Réglages → Sauvegarde) et la restaurer ailleurs.
+### Version web (PWA)
 
-## Notifications
+Ouvre le lien web dans Chrome (Android), puis menu ⋮ → **Installer l'application**. Elle fonctionne également hors connexion avec son icône sur l'écran d'accueil.
 
-Active-les dans Réglages → Notifications et choisis l'heure du rappel. L'application indique chaque jour les tâches à faire ou en retard.
+## Notifications et sons
+
+Active les rappels dans **Réglages → Notifications** et choisis l'heure souhaitée :
+
+- **Rappels fiables même appli fermée** : inclut les tâches animaux (à faire ou en retard), les événements d'Agenda et les rendez-vous vétérinaires.
+- **6 sons de notification intégrés** (+ le son par défaut du téléphone), avec écoute en direct avant de choisir :
+  - Goutte d'eau
+  - Carillon doux
+  - Criquet
+  - Écho jungle
+  - Cristal
+  - Tambour zen
+- **Contrôle rapide** : affichage du prochain rappel programmé (date et heure) et bouton **« Autoriser en arrière-plan (batterie Android) »** pour éviter que l'économiseur de batterie ne retarde les alarmes.
+
+## Tes données & sauvegardes
+
+- **Hors connexion** : tes données sont enregistrées directement sur ton appareil.
+- **Synchronisation cloud (Firebase)** : avec la connexion Google, ton suivi est synchronisé automatiquement entre tes appareils (web et APK). Chaque compte ne peut accéder qu'à ses propres données.
+- **Sauvegarde locale** : depuis **Réglages → Sauvegarde**, le fichier `jurassic-feed-sauvegarde-AAAA-MM-JJ.json` est enregistré directement dans le dossier **Téléchargements** de ton téléphone et peut être restauré à tout moment.
 
 ## Mises à jour
 
-L'application se met à jour toute seule dès que de nouveaux fichiers sont publiés. La version est visible dans Réglages → Application.
+- **Mises à jour automatiques (OTA)** : les nouveautés de l'interface se téléchargent et s'appliquent automatiquement dans l'application Android, sans rien désinstaller et sans perte de données.
+- **Mise à jour de l'APK** : lorsqu'une nouvelle version native est publiée, tu peux la lancer en un clic depuis **Réglages → Application → Vérifier les mises à jour** (ou en installant le dernier APK par-dessus l'ancien, les données sont conservées).
 
 ## Technique
 
-Une seule page web (HTML, CSS et JavaScript), sans framework, installable (PWA), avec Firebase (connexion Google et Firestore) pour la synchronisation. Pour utiliser ta propre copie, remplace la configuration Firebase dans `index.html`.
+- Interface autonome en HTML / CSS / JavaScript pur (compatible PWA)
+- Packaging Android via **Capacitor** (notifications locales natives, 6 fichiers audio `.wav` intégrés, sauvegarde native dans `Téléchargements`, mise à jour OTA et APK intégrée)
+- Synchronisation **Firebase** (authentification Google native et Cloud Firestore)
+- Compilation et publication automatiques de l'APK via **GitHub Actions** à chaque mise à jour du dépôt (sans Google Play)
 
 ## Licence
 

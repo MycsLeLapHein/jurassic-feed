@@ -1580,6 +1580,17 @@ const dayStamp=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.get
 function bkLabel(){const t=lastBackup();if(!t)return 'Aucune sauvegarde sur fichier pour le moment.';const d=Math.floor((Date.now()-t)/86400000);return d<1?"Dernière sauvegarde : aujourd'hui.":`Dernière sauvegarde : il y a ${d} j.`}
 async function backupFile(){
   const json=JSON.stringify(S),name=`jurassic-feed-sauvegarde-${dayStamp()}.json`;
+  if(isNativeApp()){
+    const up=capPlugin('AppUpdater');
+    if(up&&typeof up.saveBackupFile==='function'){
+      try{
+        const r=await up.saveBackupFile({filename:name,content:json});
+        markBackup();
+        toast(`Sauvegarde enregistrée dans ${r&&r.folder?r.folder:'Téléchargements'} : ${(r&&r.filename)||name}`);
+        render();return;
+      }catch(e){toast((e&&e.message)||"Impossible d'enregistrer la sauvegarde",'err')}
+    }
+  }
   let file=null;try{file=new File([json],name,{type:'application/json'})}catch(e){}
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
     try{await navigator.share({files:[file],title:'Sauvegarde Jurassic Feed'});markBackup();toast('Sauvegarde enregistrée');render();return}
@@ -1593,7 +1604,7 @@ async function backupFile(){
   }catch(e){exportSheet()}
 }
 function restoreFile(){
-  const inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json,text/plain';
+  const inp=document.createElement('input');inp.type='file';if(!isNativeApp())inp.accept='.json,application/json,text/plain';
   inp.onchange=()=>{const f=inp.files&&inp.files[0];if(!f)return;
     const r=new FileReader();
     r.onload=()=>{let d;try{d=JSON.parse(r.result);if(!Array.isArray(d.animals)||!Array.isArray(d.logs))throw 0}catch(e){toast('Fichier invalide : ce n\'est pas une sauvegarde Jurassic Feed');return}

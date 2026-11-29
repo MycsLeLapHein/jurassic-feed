@@ -1,6 +1,8 @@
 package com.jurassicfeed.app;
 
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -8,6 +10,8 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import androidx.core.content.FileProvider;
 import androidx.core.content.pm.PackageInfoCompat;
 import com.getcapacitor.JSObject;
@@ -22,8 +26,10 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
@@ -183,6 +189,92 @@ public class AppUpdaterPlugin extends Plugin {
                 }
             } catch (Exception e) {
                 call.reject("Échec du téléchargement de l'APK: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void saveBackupFile(PluginCall call) {
+        final String rawName = call.getString("filename", "jurassic-feed-sauvegarde.json");
+        final String content = call.getString("content");
+        if (content == null) {
+            call.reject("Contenu de sauvegarde vide.");
+            return;
+        }
+        final String safeName = (rawName == null ? "jurassic-feed-sauvegarde.json" : rawName)
+            .replaceAll("[^a-zA-Z0-9._-]", "_");
+
+        executor.execute(() -> {
+            try {
+                Context ctx = getContext();
+                byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = ctx.getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                    Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) {
+                        throw new IOException("Impossible de créer le fichier dans Téléchargements.");
+                    }
+                    try (OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out == null) {
+                            throw new IOException("Flux d'écriture indisponible.");
+                        }
+                        out.write(bytes);
+                        out.flush();
+                    } catch (IOException ex) {
+                        resolver.delete(uri, null, null);
+                        throw ex;
+                    }
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(uri, done, null, null);
+
+                    JSObject res = new JSObject();
+                    res.put("saved", true);
+                    res.put("filename", safeName);
+                    res.put("folder", "Téléchargements");
+                    call.resolve(res);
+                    return;
+                }
+
+                // Fallback Android <= 9 : enregistre dans cache et ouvre la feuille de partage système
+                File dir = new File(ctx.getCacheDir(), "backups");
+                if (!dir.exists() && !dir.mkdirs()) {
+                    throw new IOException("Impossible de créer le dossier temporaire.");
+                }
+                File outFile = new File(dir, safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                Uri shareUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", outFile);
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("application/json");
+                share.putExtra(Intent.EXTRA_STREAM, shareUri);
+                share.putExtra(Intent.EXTRA_SUBJECT, safeName);
+                share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                Intent chooser = Intent.createChooser(share, "Enregistrer la sauvegarde");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                Activity activity = getActivity();
+                if (activity != null) {
+                    activity.runOnUiThread(() -> activity.startActivity(chooser));
+                } else {
+                    ctx.startActivity(chooser);
+                }
+
+                JSObject res = new JSObject();
+                res.put("saved", true);
+                res.put("filename", safeName);
+                res.put("folder", "Partage");
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("Impossible d'enregistrer la sauvegarde: " + e.getMessage(), e);
             }
         });
     }

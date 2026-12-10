@@ -3,9 +3,13 @@
 /android/
 /release-assets/
 /web-bundle.zip
-/*.keystore
-/*.jks
-!android-src/debug.keystore
+*.keystore
+*.jks
+*.p12
+*.pfx
+*-keystore.b64
+keystore.b64
+google-services.json
 .env
 .env.local
 .DS_Store

@@ -90,12 +90,45 @@ jobs:
             echo "status=absent" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Android APK (fixed signature, zero secrets needed)
+      - name: Build signed Android Release APK (via GitHub Secrets)
         id: apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          (cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon)
-          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/jurassic-feed.apk
-          SHA1=$(keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null | grep -m1 "SHA1:" | sed 's/.*SHA1: //' || true)
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            {
+              echo "## ⚠️ Clé de signature Android manquante"
+              echo ""
+              echo "Pour sécuriser l'APK sur un dépôt public, la clé de signature doit être stockée dans **Settings → Secrets and variables → Actions** :"
+              echo "- \`ANDROID_KEYSTORE_BASE64\` : ton keystore privé encodé en Base64"
+              echo "- \`ANDROID_KEYSTORE_PASSWORD\` : le mot de passe du keystore"
+              echo "- \`ANDROID_KEY_ALIAS\` *(optionnel, défaut : \`jurassicfeed\`)*"
+              echo "- \`ANDROID_KEY_PASSWORD\` *(optionnel, défaut : identique à \`ANDROID_KEYSTORE_PASSWORD\`)*"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Secrets ANDROID_KEYSTORE_BASE64 et ANDROID_KEYSTORE_PASSWORD requis pour signer l'APK."
+            exit 1
+          fi
+
+          KS_PATH="$(pwd)/android/app/release.keystore"
+          trap 'rm -f "$KS_PATH"' EXIT
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_PATH"
+          chmod 600 "$KS_PATH"
+
+          KEY_ALIAS_VAL="${ANDROID_KEY_ALIAS:-jurassicfeed}"
+          KEY_PASS_VAL="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+
+          KEYSTORE_FILE="$KS_PATH" \
+          KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+          KEY_ALIAS="$KEY_ALIAS_VAL" \
+          KEY_PASSWORD="$KEY_PASS_VAL" \
+            bash -c 'cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon'
+
+          cp android/app/build/outputs/apk/release/app-release.apk release-assets/jurassic-feed.apk
+          SHA1=$(keytool -list -v -keystore "$KS_PATH" -alias "$KEY_ALIAS_VAL" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$KEY_PASS_VAL" 2>/dev/null | grep -m1 "SHA1:" | sed 's/.*SHA1: //' || true)
           echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
 
       - name: Upload jurassic-feed-apk artifact
@@ -135,7 +168,7 @@ jobs:
             echo "## Jurassic Feed APK v${{ steps.version.outputs.name }}"
             echo ""
             echo "- **Téléchargement APK** : dans **Artifacts** (\`jurassic-feed-apk\`) ci-dessous ou dans **Releases → latest**."
-            echo "- **Signature fixe** : les mises à jour s'installent par-dessus l'ancienne version sans perte de données (aucun secret requis)."
+            echo "- **Signature Release privée** : signée via les secrets GitHub Actions (aucune clé privée dans le dépôt)."
             echo "- **Firebase google-services.json** : \`${{ steps.fbcfg.outputs.status }}\`"
-            echo "- **Empreinte SHA-1 (fixe, pour Firebase Android)** : \`${{ steps.apk.outputs.sha1 }}\`"
+            echo "- **Empreinte SHA-1 (publique, à ajouter dans Firebase Android)** : \`${{ steps.apk.outputs.sha1 }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -265,8 +265,10 @@ public class AppUpdaterPlugin extends Plugin {
             call.reject("Contenu de sauvegarde vide.");
             return;
         }
-        final String safeName = (rawName == null ? "jurassic-feed-sauvegarde.json" : rawName)
-            .replaceAll("[^a-zA-Z0-9._-]", "_");
+        String cleaned = (rawName == null ? "jurassic-feed-sauvegarde.json" : rawName)
+            .replaceAll("[^a-zA-Z0-9._-]", "_")
+            .replaceAll("^\\.+", "");
+        final String safeName = cleaned.isEmpty() ? "jurassic-feed-sauvegarde.json" : cleaned;
 
         executor.execute(() -> {
             try {
@@ -343,11 +345,39 @@ public class AppUpdaterPlugin extends Plugin {
         });
     }
 
+    private boolean isTrustedUpdateUrl(String rawUrl) {
+        if (rawUrl == null || !rawUrl.startsWith("https://")) {
+            return false;
+        }
+        try {
+            URL parsed = new URL(rawUrl);
+            if (!"https".equalsIgnoreCase(parsed.getProtocol())) {
+                return false;
+            }
+            String host = parsed.getHost();
+            if (host == null) {
+                return false;
+            }
+            String lower = host.toLowerCase(java.util.Locale.ROOT);
+            return "github.com".equals(lower)
+                || "api.github.com".equals(lower)
+                || lower.endsWith(".githubusercontent.com");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void downloadFile(String initialUrl, File destination) throws IOException {
+        if (!isTrustedUpdateUrl(initialUrl)) {
+            throw new IOException("Source de mise à jour non autorisée.");
+        }
         String currentUrl = initialUrl;
         HttpURLConnection conn = null;
         try {
             for (int redirects = 0; redirects < MAX_REDIRECTS; redirects++) {
+                if (!isTrustedUpdateUrl(currentUrl)) {
+                    throw new IOException("Redirection vers une source non autorisée.");
+                }
                 URL url = new URL(currentUrl);
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setInstanceFollowRedirects(false);
@@ -362,7 +392,7 @@ public class AppUpdaterPlugin extends Plugin {
                     || code == 308) {
                     String location = conn.getHeaderField("Location");
                     conn.disconnect();
-                    if (location == null || !location.startsWith("https://")) {
+                    if (!isTrustedUpdateUrl(location)) {
                         throw new IOException("Redirection invalide.");
                     }
                     currentUrl = location;

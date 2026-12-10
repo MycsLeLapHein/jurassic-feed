@@ -60,7 +60,7 @@ Active les rappels dans **Réglages → Notifications** et choisis l'heure souha
 - Interface autonome en HTML / CSS / JavaScript pur (compatible PWA)
 - Packaging Android via **Capacitor** (notifications locales natives, 6 fichiers audio `.wav` intégrés, sauvegarde native dans `Téléchargements`, mise à jour OTA et APK intégrée)
 - Synchronisation **Firebase** (authentification Google native et Cloud Firestore)
-- Compilation et publication automatiques de l'APK via **GitHub Actions** à chaque mise à jour du dépôt (sans Google Play)
+- Compilation et signature privée de l'APK Release via **GitHub Actions** et **GitHub Secrets** (aucune clé de signature dans le dépôt public, sans Google Play)
 
 ## Licence
 

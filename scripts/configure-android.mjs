@@ -109,20 +109,7 @@ if (missingPerms.length > 0) {
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }
 
-// 6. Write shared debug keystore from base64 text so every GitHub Actions build has the exact same signature & SHA-1
-const debugKeystoreB64 = path.join(androidSrcDir, 'debug-keystore.b64');
-const debugKeystoreBin = path.join(androidSrcDir, 'debug.keystore');
-const targetKeystore = path.join(appDir, 'debug.keystore');
-if (fs.existsSync(debugKeystoreB64)) {
-  const b64 = fs.readFileSync(debugKeystoreB64, 'utf8').replace(/\s+/g, '');
-  fs.writeFileSync(targetKeystore, Buffer.from(b64, 'base64'));
-} else if (fs.existsSync(debugKeystoreBin)) {
-  fs.copyFileSync(debugKeystoreBin, targetKeystore);
-} else {
-  throw new Error('Missing android-src/debug-keystore.b64 — cannot build with fixed signature.');
-}
-
-// 7. Patch android/app/build.gradle with versionCode, versionName, and deterministic signing
+// 6. Patch android/app/build.gradle with versionCode, versionName, and env-based release signing (no keys in repo)
 const buildGradlePath = path.join(appDir, 'build.gradle');
 let gradle = fs.readFileSync(buildGradlePath, 'utf8');
 gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
@@ -130,15 +117,6 @@ gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`)
 
 if (!gradle.includes('signingConfigs')) {
   const signingBlock = `    signingConfigs {
-        debug {
-            def sharedKs = file("debug.keystore")
-            if (sharedKs.exists()) {
-                storeFile sharedKs
-                storePassword "android"
-                keyAlias "androiddebugkey"
-                keyPassword "android"
-            }
-        }
         release {
             def ksPath = System.getenv("KEYSTORE_FILE")
             if (ksPath != null && !ksPath.isEmpty() && file(ksPath).exists()) {
@@ -150,9 +128,6 @@ if (!gradle.includes('signingConfigs')) {
         }
     }
     buildTypes {
-        debug {
-            signingConfig signingConfigs.debug
-        }
         release {
             def ksPath = System.getenv("KEYSTORE_FILE")
             if (ksPath != null && !ksPath.isEmpty() && file(ksPath).exists()) {

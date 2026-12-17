@@ -440,13 +440,13 @@ let S=null, memOnly=false;
 const view={tab:'today',animal:null,dtab:'infos',cat:'all',archived:false,jf:'all',ja:'all',sa:null,cal:null,day:null};
 const uid=()=>Math.random().toString(36).slice(2,10);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const blank=()=>({v:1,theme:'dark',rev:0,animals:[],logs:[],tasks:[],plans:[],presets:{}});
+const blank=()=>({v:1,theme:'dark',rev:0,animals:[],logs:[],tasks:[],plans:[],presets:{},vac:null});
 function load(){
   try{const r=localStorage.getItem(KEY);if(r){S=JSON.parse(r);if(S.demo)S=blank();migrate();return}}catch(e){memOnly=true}
   S=blank();migrate();
 }
 function save(){S.rev=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){memOnly=true}driveDirty();clearTimeout(notifT);notifT=setTimeout(()=>{if(typeof notifSyncCache==='function')notifSyncCache()},1000)}
-function migrate(){delete S.demo;if(!S.theme)S.theme='dark';if(S.theme==='auto')S.theme='system';S.plans=S.plans||[];S.presets=S.presets||{};S.tasks=S.tasks||[];S.rev=S.rev||0}
+function migrate(){delete S.demo;if(!S.theme)S.theme='dark';if(S.theme==='auto')S.theme='system';S.plans=S.plans||[];S.presets=S.presets||{};S.tasks=S.tasks||[];S.vac=S.vac||null;S.rev=S.rev||0}
 const hasData=()=>S.animals.length||S.logs.length||S.tasks.length||S.plans.length;
 
 /* ============ Synchronisation cloud ============
@@ -843,6 +843,106 @@ function P(cat){
   const base={...(CATS[cat]||CATS.autre),...(CARE[cat]||CARE.autre)};
   const o=S&&S.presets&&S.presets[cat];
   return o?{...base,...o}:base;
+}
+
+
+/* ============ Mode vacances ============ */
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const fmtShort=d=>d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+function vacRange(v){const f=startDay(new Date(v.from+'T00:00'));return {f,r:addDays(f,v.days)}} /* f = jour du départ, r = jour du retour */
+function vacBounds(){const {f,r}=vacRange(S.vac);return {from:ymd(f),ret:ymd(r)}}
+function vacValid(){const v=S&&S.vac;return !!(v&&v.on&&v.from&&v.days>0)}
+function vacOn(date=new Date()){if(!vacValid())return false;const {f,r}=vacRange(S.vac),d=startDay(date);return d>=f&&d<r}
+function vacCurrent(){if(!vacValid())return null;const {f,r}=vacRange(S.vac);return startDay(new Date())<r?{f,r,v:S.vac}:null}
+function vacBanner(){
+  const c=vacCurrent();if(!c)return '';
+  const absent=vacOn();
+  return `<div class="card row">${ic('alert')}<div class="sp"><b>${absent?'Mode vacances actif':'Départ prévu'}</b><div class="muted">${absent?`Notifications en pause jusqu'au retour le ${fmtShort(c.r)}.`:`${fmtShort(c.f)} → retour le ${fmtShort(c.r)}. Notifications en pause pendant l'absence.`}</div></div><button class="btn sec sm" data-act="vacation">Voir</button></div>`;
+}
+function vacCardHTML(){
+  const c=vacCurrent();
+  const t=c?`<p style="margin:0 0 10px"><b>${vacOn()?'Absence en cours':'Départ prévu'}</b> : du ${fmtShort(c.f)} au ${fmtShort(addDays(c.r,-1))} (${c.v.days} j). Les notifications sont suspendues pendant cette période.</p>`:`<p class="muted" style="margin:0 0 10px">Tu pars quelques jours ? Indique la durée : les notifications sont suspendues et l'application calcule ce qu'il faut faire avant le départ.</p>`;
+  return t+`<button class="btn ${c?'sec ':''}block" data-act="vacation">${c?'Voir / modifier mon absence':'Préparer mon absence'}</button>`;
+}
+/* Passages d'une tâche qui tombent pendant l'absence, en supposant qu'on la fait juste avant de partir */
+function vacNeed(t,f,r){
+  if(startDay(taskDue(t))>=r)return null;
+  const extras=[];
+  if(t.days&&t.days.length){for(let d=addDays(f,1);d<r;d=addDays(d,1))if(t.days.includes(d.getDay()))extras.push(d)}
+  else{const e=Math.max(1,t.every||1);for(let d=addDays(f,e);d<r;d=addDays(d,e))extras.push(d)}
+  return {extras};
+}
+function vacPlan(fromStr,days){
+  const f=startDay(new Date(fromStr+'T00:00')),r=addDays(f,days);
+  const stock={},out=[];
+  S.animals.filter(a=>a.status==='alive').forEach(a=>{
+    const lines=[];
+    ['feed','water','clean'].forEach(type=>{
+      let ts=S.tasks.filter(t=>t.aid===a.id&&!t.custom&&t.type===type),fb=false;
+      if(!ts.length&&type!=='clean'){const e=P(a.cat)[type];if(e){ts=[{type,aid:a.id,every:e,days:null,start:nowLocal()}];fb=true}}
+      ts.forEach(t=>{
+        const n=vacNeed(t,f,r);if(!n)return;
+        const k=n.extras.length,fq=fb?`${t.every===1?'tous les jours':'tous les '+t.every+' j'}, fréquence conseillée`:taskFreq(t);
+        let txt;
+        if(type==='feed'){
+          const ll=lastLog(a.id,'feed'),d=(ll&&ll.data)||{},q=+d.qty||0,prey=d.prey||'';
+          if(k===0)txt=`Nourris juste avant de partir (${fq}) : ça tient jusqu'au retour.`;
+          else{
+            txt=`Nourris juste avant de partir, puis il reste <b>${k} repas</b> à assurer pendant l'absence (${fq}).`;
+            if(prey||q){txt+=` Stock à prévoir : <b>${q?(q*k)+' ':k+' × '}${esc(prey||'ration habituelle')}</b>${q?` (${k} × ${q})`:''}.`;const key=prey||'Ration habituelle';const x=stock[key]=stock[key]||{q:0,k:0,hasQ:false};x.k+=k;if(q){x.q+=q*k;x.hasQ=true}}
+          }
+        }else if(type==='water'){
+          txt=k===0?`Eau / brumisation juste avant de partir : suffisant (${fq}).`:`Eau juste avant de partir, puis <b>${k} passage${k>1?'s':''}</b> à couvrir (${fq}) : grande gamelle ou biberon plein, substrat bien humidifié, ou quelqu'un qui passe.`;
+        }else{
+          txt=k===0?`Nettoyage à faire avant de partir : rien à prévoir pendant l'absence.`:`Nettoyage à faire avant de partir, puis ${k} passage${k>1?'s':''} à confier ou à reporter au retour (${fq}).`;
+        }
+        lines.push({type,txt});
+      });
+    });
+    S.tasks.filter(t=>t.aid===a.id&&(t.custom||!['feed','water','clean'].includes(t.type))).forEach(t=>{
+      const d0=startDay(taskDue(t));if(d0>=r)return;
+      lines.push({type:t.custom?'note':t.type,txt:`« ${esc(taskName(t))} » ${d0<f?'est déjà dû':'tombe pendant l\'absence'} : à faire avant de partir ou à reprendre au retour.`});
+    });
+    out.push({a,lines});
+  });
+  return {f,r,out,stock};
+}
+function vacPlanHTML(fromStr,days){
+  if(!fromStr||!(days>0))return `<p class="muted">Choisis une date de départ et une durée.</p>`;
+  const {f,r,out,stock}=vacPlan(fromStr,days);
+  if(!out.length)return `<p class="muted">Aucun animal à calculer pour le moment. Ajoute des animaux pour obtenir un plan.</p>`;
+  let h=`<p class="muted" style="margin:0 0 8px">Absence du ${fmtShort(f)} au ${fmtShort(addDays(r,-1))} · retour le ${fmtShort(r)}</p>`;
+  const sk=Object.entries(stock);
+  if(sk.length)h+=`<div class="card"><b>Stock à prévoir pour qui s'en occupe</b><div class="muted" style="margin-top:4px">${sk.map(([n,x])=>`${x.hasQ?x.q+' × ':''}${esc(n)} (${x.k} repas)`).join('<br>')}</div></div>`;
+  out.forEach(({a,lines})=>{
+    h+=`<div class="card"><div class="row">${avatar(a)}<b class="sp ell">${esc(a.name)}</b></div>`;
+    h+=lines.length?lines.map(l=>`<div style="margin-top:8px">${(TYPES[l.type]||TYPES.note).e} ${l.txt}</div>`).join(''):`<div class="muted" style="margin-top:8px">Rien à prévoir : aucune tâche ne tombe pendant l'absence.</div>`;
+    h+=`</div>`;
+  });
+  h+=`<div class="card"><b>Avant de partir</b><div class="muted" style="margin-top:4px">Vérifie chauffage, thermostat et éclairage (minuterie), la ventilation et la fermeture des terrariums. Préviens la personne qui passe voir les animaux et donne-lui ces consignes.</div></div>`;
+  return h;
+}
+function vacSheet(){
+  const c=vacCurrent(),from=c?S.vac.from:ymd(addDays(new Date(),1)),days=c?S.vac.days:7;
+  sheet(`<h3>Mode vacances</h3>
+  <label>Jour du départ</label><input type="date" name="from" value="${from}">
+  <label>Nombre de jours d'absence</label><input type="number" name="days" min="1" max="120" inputmode="numeric" value="${days}">
+  <div id="vacRes" style="margin-top:12px"></div>
+  <p class="muted" style="margin:12px 0 0">En activant, les notifications sont suspendues pendant l'absence et reprennent le jour du retour.</p>
+  <div class="grid2" style="margin-top:12px"><button class="btn sec" data-close>Fermer</button><button class="btn" id="vacOk">${c?'Mettre à jour':'Activer'}</button></div>
+  ${c?'<button class="btn bad block" id="vacEnd" style="margin-top:8px">Terminer le mode vacances</button>':''}`,el=>{
+    const fi=el.querySelector('[name=from]'),di=el.querySelector('[name=days]'),res=el.querySelector('#vacRes');
+    const upd=()=>{res.innerHTML=vacPlanHTML(fi.value,Math.max(0,Math.floor(+di.value)))};
+    fi.oninput=di.oninput=upd;upd();
+    el.querySelector('[data-close]').onclick=closeSheet;
+    el.querySelector('#vacOk').onclick=()=>{
+      const d=Math.floor(+di.value);if(!fi.value||!(d>0)){toast('Indique la date de départ et la durée','err');return}
+      S.vac={on:true,from:fi.value,days:Math.min(d,120)};save();closeSheet();render();toast('Mode vacances activé ✔');
+    };
+    const end=el.querySelector('#vacEnd');
+    if(end)end.onclick=()=>{S.vac=null;save();closeSheet();render();toast('Mode vacances terminé')};
+  });
 }
 
 /* ============ Cycles, prévisions, agenda ============ */
@@ -1274,6 +1374,7 @@ function vToday(){
   const late=tasks.filter(x=>x.s.k==='late').length;
   const hello=new Date().getHours()<18?'Bonjour':'Bonsoir';
   let h=`<h1>${hello}</h1><p class="sub">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</p>`+backupAlert();
+  h+=vacBanner();
   if(!S.animals.length){h+=`<div class="card hero"><div class="ico">${ic('generic')}</div><h2>Bienvenue dans Jurassic Feed</h2><p>Ajoute ton premier animal pour suivre repas, mues, mesures et reproduction. Tout est enregistré automatiquement dans le cloud.</p><button class="btn" data-act="newAnimal">${ic('plus')} Ajouter mon premier animal</button></div>`;return h}
   h+=`<div class="grid3"><div class="card stat"><b>${alive.length}</b><div class="muted">animaux</div></div>
    <div class="card stat ${late?'bad':''}"><b>${late}</b><div class="muted">en retard</div></div>
@@ -1390,6 +1491,8 @@ function vSettings(){
   <div class="grid2" style="margin-top:12px"><button class="btn sec sm" data-act="export">Copier le texte</button><button class="btn sec sm" data-act="import">Coller le texte</button></div></div>
   <h2>Notifications</h2>
   <div class="card notifCard">${notifCardHTML()}</div>
+  <h2>Mode vacances</h2>
+  <div class="card">${vacCardHTML()}</div>
   <h2>Application</h2>
   <div class="card appCard">${appCardHTML()}</div>
   <h2>Données</h2>
@@ -1715,6 +1818,7 @@ async function syncNativeNotifs(){
     for(let off=0;off<30;off++){
       const fire=new Date(now.getFullYear(),now.getMonth(),now.getDate()+off,cfg.hour,0,0,0);
       if(fire.getTime()<=Date.now()+5000)continue;
+      if(vacOn(fire))continue;
       const dayTs=startDay(fire).getTime();
       const due=items.filter(i=>i.ts<=dayTs);
       if(!due.length)continue;
@@ -1738,7 +1842,7 @@ async function notifSyncCache(){
     if(!window.caches||!S)return;
     const cfg=notifCfg(),last=[cfg.last||'',await cacheLast()].sort().pop();
     const c=await caches.open('jf-data');
-    await c.put('jf-due.json',new Response(JSON.stringify({on:notifOK(),hour:cfg.hour,items:dueItems(),last}),{headers:{'Content-Type':'application/json'}}));
+    await c.put('jf-due.json',new Response(JSON.stringify({on:notifOK(),hour:cfg.hour,items:dueItems(),last,vac:vacCurrent()?vacBounds():null}),{headers:{'Content-Type':'application/json'}}));
   }catch(e){}
 }
 async function showNotif(title,body){
@@ -1762,6 +1866,7 @@ async function showNotif(title,body){
 async function notifCheck(){
   if(!S||!notifOK()||isNativeApp())return;
   const cfg=notifCfg(),td=todayStr();
+  if(vacOn())return;
   if(new Date().getHours()<cfg.hour)return;
   const last=[cfg.last||'',await cacheLast()].sort().pop();
   if(last>=td)return;
@@ -1972,6 +2077,7 @@ document.addEventListener('click',e=>{
     case'restoreFile':return restoreFile();
     case'setTheme':S.theme=el.dataset.v;save();applyTheme();render();return;
     case'rainbowRoll':HUE=Math.floor(Math.random()*360);applyTheme();return;
+    case'vacation':return vacSheet();
     case'notifToggle':return notifToggle();
     case'notifPreview':return playNotifSound(notifCfg().sound||'default');
     case'batteryExempt':{const up=capPlugin('AppUpdater');if(up&&typeof up.requestBatteryExemption==='function')up.requestBatteryExemption().then(()=>setTimeout(()=>{syncNativePerm().then(renderNotif)},1500)).catch(()=>{});return}
@@ -1989,7 +2095,7 @@ document.addEventListener('click',e=>{
     case'fbin':return fbSignIn();
     case'fbout':return fbSignOut();
     case'syncNow':{DRV.checked=0;DRV.st='sync';renderSync();return driveSync(false).then(()=>{if(DRV.st==='ok'&&hasData()&&localStorage.getItem(KEY+'.dirty'))return drivePush()})}
-    case'wipe':return confirmSheet('Effacer définitivement tous les animaux et l\'historique ? La copie sauvegardée en ligne sera aussi remplacée.',()=>{S={v:1,theme:S.theme,animals:[],logs:[],tasks:[],plans:[],presets:S.presets||{}};save();view.animal=null;closeSheet();render()});
+    case'wipe':return confirmSheet('Effacer définitivement tous les animaux et l\'historique ? La copie sauvegardée en ligne sera aussi remplacée.',()=>{S={v:1,theme:S.theme,animals:[],logs:[],tasks:[],plans:[],presets:S.presets||{},vac:null};save();view.animal=null;closeSheet();render()});
     default:return;
   }
   render();

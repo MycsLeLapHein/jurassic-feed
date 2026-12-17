@@ -1,6 +1,6 @@
 /* Jurassic Feed — fonctionnement hors ligne.
    Incrémente VERSION à chaque nouvelle version de l'application pour forcer la mise à jour. */
-const VERSION='jf-v8';
+const VERSION='jf-v9';
 const SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));
@@ -35,6 +35,7 @@ async function dueCheck(){
   if(now.getHours()<(o.hour||9))return;
   const td=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
   if((o.last||'')>=td)return;
+  if(o.vac&&td>=o.vac.from&&td<o.vac.ret)return;   /* mode vacances : notifications suspendues */
   const end=new Date(now);end.setHours(0,0,0,0);
   const items=(o.items||[]).filter(i=>i.ts<=end.getTime());
   if(!items.length)return;

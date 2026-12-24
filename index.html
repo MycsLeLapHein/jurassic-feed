@@ -873,6 +873,14 @@ function vacNeed(t,f,r){
   else{const e=Math.max(1,t.every||1);for(let d=addDays(f,e);d<r;d=addDays(d,e))extras.push(d)}
   return {extras};
 }
+/* Pendant l'absence (ou le jour du départ), l'accueil ne montre que ce qui est à faire avant de partir :
+   le reste est supposé fait juste avant le départ et couvert par le plan des vacances. */
+function vacHidesTask(t,today=new Date()){
+  if(!vacOn(today))return false;
+  const {f,r}=vacRange(S.vac),td=startDay(today),due=startDay(taskDue(t));
+  if(due>=r)return false;
+  return td>f||due>td;
+}
 function vacPlan(fromStr,days){
   const f=startDay(new Date(fromStr+'T00:00')),r=addDays(f,days);
   const stock={},out=[];
@@ -1370,7 +1378,7 @@ function render(){
 function vToday(){
   const alive=S.animals.filter(a=>a.status==='alive');
   const tasks=S.tasks.filter(t=>A(t.aid)?.status==='alive').map(t=>({t,s:taskState(t)}))
-    .filter(x=>x.s.n<=1).sort((a,b)=>a.s.n-b.s.n);
+    .filter(x=>x.s.n<=1&&!vacHidesTask(x.t)).sort((a,b)=>a.s.n-b.s.n);
   const late=tasks.filter(x=>x.s.k==='late').length;
   const hello=new Date().getHours()<18?'Bonjour':'Bonsoir';
   let h=`<h1>${hello}</h1><p class="sub">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</p>`+backupAlert();

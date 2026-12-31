@@ -740,15 +740,22 @@ const logsOf=(aid,type)=>S.logs.filter(l=>l.aid===aid&&(!type||l.type===type)).s
 const lastLog=(aid,type)=>logsOf(aid,type)[0];
 const WD_ORDER=[1,2,3,4,5,6,0],WD_S=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const taskName=t=>t.custom?(t.label||'Rappel'):TYPES[t.type].n;
-function taskDue(t){
+function nextWd(t,from){const d=new Date(from);for(let i=0;i<8;i++){if(t.days.includes(d.getDay()))return d;d.setDate(d.getDate()+1)}return d}
+function taskDue(t,raw){
   const l=t.custom?(t.last?{date:t.last}:null):lastLog(t.aid,t.type);
   const base=l?startDay(dt(l.date)):startDay(dt(t.start));
+  let due;
   if(t.days&&t.days.length){
     const d=new Date(base);if(l)d.setDate(d.getDate()+1);
-    for(let i=0;i<8;i++){if(t.days.includes(d.getDay()))return d;d.setDate(d.getDate()+1)}
-    return d;
+    due=nextWd(t,d);
+  }else due=new Date(base.getTime()+t.every*DAY);
+  /* Vacances : un passage prévu pendant l'absence a été couvert par le plan de départ.
+     Au retour, il est recalé au jour du retour (ou au prochain jour prévu) au lieu d'apparaître en retard. */
+  if(!raw&&typeof vacValid==='function'&&vacValid()){
+    const {f,r}=vacRange(S.vac),dd=startDay(due);
+    if(dd>f&&dd<r&&base<r)due=(t.days&&t.days.length)?nextWd(t,r):new Date(r);
   }
-  return new Date(base.getTime()+t.every*DAY);
+  return due;
 }
 function taskFreq(t){
   if(t.days&&t.days.length){
@@ -867,7 +874,7 @@ function vacCardHTML(){
 }
 /* Passages d'une tâche qui tombent pendant l'absence, en supposant qu'on la fait juste avant de partir */
 function vacNeed(t,f,r){
-  if(startDay(taskDue(t))>=r)return null;
+  if(startDay(taskDue(t,true))>=r)return null;
   const extras=[];
   if(t.days&&t.days.length){for(let d=addDays(f,1);d<r;d=addDays(d,1))if(t.days.includes(d.getDay()))extras.push(d)}
   else{const e=Math.max(1,t.every||1);for(let d=addDays(f,e);d<r;d=addDays(d,e))extras.push(d)}
@@ -877,7 +884,7 @@ function vacNeed(t,f,r){
    le reste est supposé fait juste avant le départ et couvert par le plan des vacances. */
 function vacHidesTask(t,today=new Date()){
   if(!vacOn(today))return false;
-  const {f,r}=vacRange(S.vac),td=startDay(today),due=startDay(taskDue(t));
+  const {f,r}=vacRange(S.vac),td=startDay(today),due=startDay(taskDue(t,true));
   if(due>=r)return false;
   return td>f||due>td;
 }
@@ -909,7 +916,7 @@ function vacPlan(fromStr,days){
       });
     });
     S.tasks.filter(t=>t.aid===a.id&&(t.custom||!['feed','water','clean'].includes(t.type))).forEach(t=>{
-      const d0=startDay(taskDue(t));if(d0>=r)return;
+      const d0=startDay(taskDue(t,true));if(d0>=r)return;
       lines.push({type:t.custom?'note':t.type,txt:`« ${esc(taskName(t))} » ${d0<f?'est déjà dû':'tombe pendant l\'absence'} : à faire avant de partir ou à reprendre au retour.`});
     });
     out.push({a,lines});

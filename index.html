@@ -154,6 +154,12 @@ img.heroimg{width:100%;max-width:340px;aspect-ratio:3/2;display:block;margin:0 a
 img.vacimg{width:48px;height:48px;flex:none;border-radius:22%}
 .alldone{display:flex;flex-direction:column;align-items:center;padding:18px 16px}
 .alldone img.ill{width:88px;height:88px}
+img.i.pi{width:1.3em;height:1.3em;vertical-align:-.3em;object-fit:contain;flex:none}
+.badge img.i,.sync img.i{width:1em;height:1em}
+nav button img.ni{width:26px;height:26px;object-fit:contain;opacity:.62;filter:grayscale(.35);transition:opacity .15s,filter .15s}
+nav button:hover img.ni{opacity:.85}
+nav button.on img.ni{opacity:1;filter:none}
+[data-theme=light] img.i.pi,[data-theme=light] nav button img.ni{filter:brightness(.82) saturate(1.2)}
 svg.i{width:1.15em;height:1.15em;vertical-align:-.2em;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
 /* ---------- Cartes ---------- */
@@ -531,7 +537,10 @@ const ICO={
   rabbit:'<path d="M9 3c-1.5 0-2 2-1.5 5l1 3M15 3c1.5 0 2 2 1.5 5l-1 3"/><circle cx="12" cy="15" r="5"/><circle cx="10" cy="14" r=".8"/><circle cx="14" cy="14" r=".8"/><path d="M11 17l1 .6 1-.6"/>',
   book:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>'
 };
-const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]||ICO.generic}</svg>`;
+const ICOIMG={feed:'act-repas',water:'act-eau',molt:'act-mue',weight:'act-poids',size:'act-taille',clean:'act-nettoyage',health:'act-sante',breed:'act-reproduction',env:'act-env',handle:'act-manipulation',note:'act-note',book:'nav-journal',cal:'nav-agenda'};
+const icSvg=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]||ICO.generic}</svg>`;
+function fbI(el,n){el.outerHTML=icSvg(n)}
+const ic=(n,c='')=>ICOIMG[n]?`<img class="i pi ${c}" src="assets/icons/${ICOIMG[n]}.png" alt="" decoding="async" onerror="fbI(this,'${n}')">`:icSvg(n,c);
 
 const CATS={
   escargot:{n:'Escargot',e:ic('snail'),feed:2,water:1,clean:7,t:[18,24],h:[70,90]},
@@ -1508,8 +1517,10 @@ function chart(points,unit,color='var(--accent)',band){
 function render(){
   applyTheme();
   const ICON={today:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',animals:'<circle cx="6" cy="10" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="14" cy="6" r="1.8"/><circle cx="18" cy="10" r="1.8"/><path d="M12 12c-3 0-5 3-5 5 0 2 2 2.5 5 2.5s5-.5 5-2.5c0-2-2-5-5-5z"/>',journal:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>',agenda:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',stats:'<path d="M5 20V10M12 20V4M19 20v-7"/>',settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
+  const NAVIMG={today:'nav-accueil',animals:'nav-animaux',journal:'nav-journal',agenda:'nav-agenda',stats:'nav-stats',settings:'nav-reglages'};
+  const navSvg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;window.navSvg=navSvg;
   const tabs=[['today','','Accueil'],['animals','','Animaux'],['journal','','Journal'],['agenda','','Agenda'],['stats','','Stats'],['settings','','Réglages']];
-  $('#nav').innerHTML=tabs.map(([k,i,n])=>`<button data-act="tab" data-v="${k}" class="${view.tab===k&&!view.animal?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${n}</button>`).join('');
+  $('#nav').innerHTML=tabs.map(([k,i,n])=>`<button data-act="tab" data-v="${k}" class="${view.tab===k&&!view.animal?'on':''}">${NAVIMG[k]?`<img class="ni" src="assets/icons/${NAVIMG[k]}.png" alt="" decoding="async" onerror="this.outerHTML=navSvg('${k}')">`:navSvg(k)}${n}</button>`).join('');
   let h='';
   if(DRV.st==='loading'&&!hasData()){$('#app').innerHTML=`<div class="loadbox"><div class="spin"></div><div>Chargement de tes données…</div></div>`;const f0=$('#fab');if(f0)f0.remove();renderSync();return}
   if(memOnly)h+=`<div class="alert warn" role="alert">${ic('alert')}<div><b>Stockage indisponible.</b> Tes données ne seront pas conservées sur cet appareil. Utilise Réglages → Exporter.</div></div>`;

@@ -1592,7 +1592,7 @@ function vAnimals(){
 }
 function logRow(l){
   const a=A(l.aid),ty=TYPES[l.type];
-  return `<div class="log"><div class="ic">${ty.e}</div><div class="sp"><b>${esc(summarize(l))}</b><div class="muted">${a?esc(a.name)+' · ':''}${fmtT(l.date)}</div>${l.type==='health'?healthLines(l).map(([k,v])=>`<div style="font-size:.9rem;margin-top:2px"><span class="muted">${k} :</span> ${esc(v).replace(/\n/g,'<br>')}</div>`).join(''):''}${l.note?`<div style="font-size:.9rem;margin-top:2px">${esc(l.note)}</div>`:''}</div><button class="x" data-act="delLog" data-id="${l.id}" aria-label="Supprimer">${ic('x')}</button></div>`;
+  return `<div class="log"><div class="ic">${ty.e}</div><div class="sp"><b>${esc(summarize(l))}</b><div class="muted">${a?esc(a.name)+' · ':''}${fmtD(l.date)} · ${fmtT(l.date)}</div>${l.type==='health'?healthLines(l).map(([k,v])=>`<div style="font-size:.9rem;margin-top:2px"><span class="muted">${k} :</span> ${esc(v).replace(/\n/g,'<br>')}</div>`).join(''):''}${l.note?`<div style="font-size:.9rem;margin-top:2px">${esc(l.note)}</div>`:''}</div><button class="x" data-act="delLog" data-id="${l.id}" aria-label="Supprimer">${ic('x')}</button></div>`;
 }
 function vJournal(){
   let logs=[...S.logs].filter(l=>(view.jf==='all'||l.type===view.jf)&&(view.ja==='all'||l.aid===view.ja)).sort((a,b)=>b.date.localeCompare(a.date));

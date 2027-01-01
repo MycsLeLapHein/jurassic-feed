@@ -1,7 +1,7 @@
 /* Jurassic Feed — fonctionnement hors ligne.
    Incrémente VERSION à chaque nouvelle version de l'application pour forcer la mise à jour. */
-const VERSION='jf-v11';
-const SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const VERSION='jf-v12';
+const SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./assets/icons/amphibien.png','./assets/icons/araignee.png','./assets/icons/autre.png','./assets/icons/brand-logo.png','./assets/icons/chat.png','./assets/icons/chien.png','./assets/icons/chinchilla.png','./assets/icons/cobaye.png','./assets/icons/escargot.png','./assets/icons/gerbille.png','./assets/icons/hamster.png','./assets/icons/ill-accueil.png','./assets/icons/ill-tout-fait.png','./assets/icons/ill-vacances.png','./assets/icons/ill-vide-animaux.png','./assets/icons/isopode.png','./assets/icons/lapin.png','./assets/icons/lezard.png','./assets/icons/mante.png','./assets/icons/millepatte.png','./assets/icons/oiseau.png','./assets/icons/phasme.png','./assets/icons/rat.png','./assets/icons/rongeur.png','./assets/icons/scorpion.png','./assets/icons/serpent.png','./assets/icons/souris.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });

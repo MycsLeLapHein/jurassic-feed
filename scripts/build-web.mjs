@@ -36,6 +36,11 @@ html = html.replace(
 
 fs.writeFileSync(path.join(distDir, 'index.html'), html, 'utf8');
 
+const iconsSrc = path.join(rootDir, 'assets', 'icons');
+if (fs.existsSync(iconsSrc)) {
+  fs.cpSync(iconsSrc, path.join(distDir, 'assets', 'icons'), { recursive: true });
+}
+
 for (const file of STATIC_FILES) {
   const src = path.join(rootDir, file);
   if (fs.existsSync(src)) {

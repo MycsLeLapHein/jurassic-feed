@@ -395,6 +395,67 @@ nav button{font-size:.72rem}
 .bar{height:3px;box-shadow:none}
 input,select,textarea{background:transparent}
 .sheet{border-radius:var(--r-lg) var(--r-lg) 0 0}
+
+/* ===== DIRECTION ARTISTIQUE « designer mobile » ===== */
+h1,.big,.focus .ft,.stat b{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-weight:500}
+h1{font-size:2.5rem;letter-spacing:-.02em}
+#app{padding-bottom:132px}
+/* barre du bas flottante */
+nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));border:1px solid var(--line);border-radius:26px;background:color-mix(in srgb,var(--nav) 92%,transparent);backdrop-filter:blur(14px);box-shadow:0 14px 34px rgba(0,0,0,.6);padding:6px 4px}
+nav .in{max-width:none}
+nav button{padding:6px 0 5px;font-size:.66rem;gap:2px;position:relative}
+nav button.on{color:var(--accent)}
+nav button.on svg{background:var(--accent-soft);border-radius:14px;padding:4px 14px;width:52px;height:30px;box-sizing:border-box}
+nav button:not(.on) svg{padding:4px 0;height:30px}
+.fab{bottom:calc(92px + env(safe-area-inset-bottom));border-radius:50%;width:56px;height:56px}
+@media (min-width:900px){nav{left:0;right:auto;bottom:0;border-radius:0}.fab{bottom:36px}}
+/* anneau du jour */
+.dayhead{display:flex;align-items:center;gap:18px;margin:6px 0 18px}
+.ring{width:72px;height:72px;transform:rotate(-90deg);flex:none}
+.ring circle{fill:none;stroke:var(--soft);stroke-width:6}
+.ring .v{stroke:var(--accent);stroke-linecap:round}
+.big{font-size:2.6rem;line-height:1;letter-spacing:-.03em;display:block}
+.big span{font-size:1.4rem;color:var(--mute)}
+.lt{color:var(--bad)}.wn{color:var(--warn)}
+/* carte focus */
+.focus{position:relative;border-radius:22px;padding:22px 20px 20px;background:linear-gradient(160deg,#2B2520 0%,#1A1715 70%);border:1px solid var(--accent-line);overflow:hidden}
+.focus.late{border-color:color-mix(in srgb,var(--bad) 55%,transparent)}
+.focus .fav{position:absolute;right:16px;top:16px;opacity:.95}
+.focus .fav .avatar.big{width:76px;height:76px;background:var(--sub);border:1px solid var(--line)}
+.fk{font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:600;max-width:60%}
+.focus.late .fk{color:var(--bad)}
+.ft{font-size:2rem;line-height:1.1;margin:14px 0 6px;letter-spacing:-.02em;max-width:70%}
+.fs{color:var(--mute);margin-bottom:22px}
+.focus .btn{width:100%;min-height:52px;border-radius:14px;font-size:1.02rem}
+/* section */
+.sechead{display:flex;align-items:baseline;justify-content:space-between;margin-top:30px}
+.sechead h2{margin:0 0 10px;font-size:1.15rem}
+.lnk{background:none;border:0;color:var(--accent);font-size:.9rem;font-weight:600;padding:4px 0}
+/* carrousel */
+.strip{display:flex;gap:14px;overflow-x:auto;margin:0 -16px;padding:4px 16px 8px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.sa{flex:none;width:68px;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:.8rem;color:var(--ink-2)}
+.sa .avatar{width:62px;height:62px;background:var(--sub);box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent-line)}
+.sa.late .avatar{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--bad)}
+.sa .ell{max-width:68px;text-align:center}
+/* liste de soins */
+.tlist{border-radius:18px;background:var(--card);border:1px solid var(--line);padding:4px 14px}
+.trow{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}
+.trow:last-child{border:0}
+.trow b{font-weight:600}
+.chk{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line-strong);background:none;display:grid;place-items:center;color:transparent;flex:none;padding:0}
+.chk:hover{color:var(--accent);border-color:var(--accent)}
+.chk svg{width:18px;height:18px}
+.tic{color:var(--copper)}
+/* tuiles animaux */
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+.tile{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:16px 14px 14px;border-radius:20px;background:var(--card);border:1px solid var(--line);min-width:0}
+.tile .avatar.big{width:64px;height:64px;margin-bottom:10px;background:var(--sub)}
+.tile b{font-size:1.15rem;font-weight:600}
+.tile .st{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:.82rem;color:var(--ink-2)}
+.tile .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.tile.late .dot{background:var(--bad)}
+.tile.late{border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 </style>
 </head>
 <body>
@@ -1453,20 +1514,22 @@ function vToday(){
   let h=`<h1>${hello}</h1><p class="sub">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</p>`+backupAlert();
   h+=vacBanner();
   if(!S.animals.length){h+=`<div class="card hero"><div class="ico">${ic('generic')}</div><h2>Bienvenue dans Jurassic Feed</h2><p>Ajoute ton premier animal pour suivre repas, mues, mesures et reproduction. Tout est enregistré automatiquement dans le cloud.</p><button class="btn" data-act="newAnimal">${ic('plus')} Ajouter mon premier animal</button></div>`;return h}
-  h+=`<div class="grid3"><div class="card stat"><b>${alive.length}</b><div class="muted">animaux</div></div>
-   <div class="card stat ${late?'bad':''}"><b>${late}</b><div class="muted">en retard</div></div>
-   <div class="card stat"><b>${tasks.filter(x=>x.s.n===0).length}</b><div class="muted">à faire</div></div></div>`;
   const todayT=tasks.filter(x=>x.s.n<=0),tomT=tasks.filter(x=>x.s.n===1);
+  const t0=new Date();t0.setHours(0,0,0,0);
+  const doneN=S.logs.filter(l=>+dt(l.date)>=+t0&&TASKABLE.includes(l.type)).length;
+  const totN=doneN+todayT.length,pct=totN?doneN/totN:1,CIRC=2*Math.PI*26;
+  h+=`<div class="dayhead"><svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26"/><circle class="v" cx="32" cy="32" r="26" stroke-dasharray="${(pct*CIRC).toFixed(1)} ${CIRC.toFixed(1)}"/></svg><div><b class="big">${doneN}<span>/${totN}</span></b><div class="muted">soins faits aujourd'hui${late?` · <span class="lt">${late} en retard</span>`:''}</div></div></div>`;
+  const focus=todayT[0]||tomT[0];
   const taskCard=({t,s})=>{
     const a=A(t.aid),ty=TYPES[t.type],tn=taskName(t);
-    const lab=s.k==='late'?`<span class="badge late">retard ${-s.n} j</span>`:s.k==='today'?`<span class="badge warn">aujourd'hui</span>`:`<span class="badge">demain</span>`;
-    return `<div class="card row">${avatar(a)}<div class="sp"><b class="ell">${ty.e} ${esc(tn)} · ${esc(a.name)}</b><div class="muted">${lab} ${taskFreq(t)}</div></div>
-    <button class="btn ${s.n>0?'sec ':''}sm" data-act="doTask" data-id="${t.id}">Fait</button></div>`;
+    const lab=s.k==='late'?`<span class="lt">retard ${-s.n} j</span>`:s.k==='today'?`<span class="wn">aujourd'hui</span>`:`demain`;
+    return `<div class="trow"><button class="chk" data-act="doTask" data-id="${t.id}" aria-label="Fait">${ic('check')}</button><div class="sp"><b class="ell">${esc(tn)}</b><div class="muted ell">${esc(a.name)} · ${lab} · ${taskFreq(t)}</div></div><span class="tic">${ty.e}</span></div>`;
   };
-  h+=`<h2>À faire</h2>`;
-  if(!todayT.length)h+=`<div class="card empty"><div class="ico">${ic('check')}</div>Rien à faire aujourd'hui.</div>`;
-  h+=todayT.map(taskCard).join('');
-  if(tomT.length)h+=`<h2>À venir · demain</h2>`+tomT.map(taskCard).join('');
+  if(focus){const a=A(focus.t.aid),ty=TYPES[focus.t.type];
+    h+=`<div class="focus ${focus.s.k}"><div class="fav">${avatar(a,true)}</div><div class="fk">${focus.s.k==='late'?`En retard de ${-focus.s.n} j`:focus.s.k==='today'?"À faire maintenant":'Prochain soin · demain'}</div><div class="ft">${esc(taskName(focus.t))}</div><div class="fs">${esc(a.name)} · <i>${esc(a.species||CATS[a.cat].n)}</i></div><button class="btn" data-act="doTask" data-id="${focus.t.id}">${ic('check')} Marquer comme fait</button></div>`}
+  h+=`<div class="sechead"><h2>Mes animaux</h2><button class="lnk" data-act="tab" data-v="animals">Tout voir</button></div><div class="strip">${alive.map(a=>{const l=S.tasks.some(t=>t.aid===a.id&&taskState(t).k==='late');return `<button class="sa ${l?'late':''}" data-act="open" data-id="${a.id}">${avatar(a)}<span class="ell">${esc(a.name)}</span></button>`}).join('')}</div>`;
+  const rest=[...todayT,...tomT].filter(x=>x!==focus);
+  if(rest.length)h+=`<div class="sechead"><h2>Ensuite</h2></div><div class="tlist">${rest.map(taskCard).join('')}</div>`;
   const up=allEvents().map((e,i)=>[e,i]).filter(([e])=>e.src!=='real'&&diffDays(e.date,new Date())<=14&&diffDays(e.date,new Date())>=-7).slice(0,3);
   if(up.length)h+=`<h2>Prochaines échéances</h2>`+up.map(([e,i])=>evRow(e,i)).join('')+`<button class="btn sec sm block" data-act="tab" data-v="agenda">Voir l'agenda</button>`;
   h+=`<h2>Raccourcis</h2><div class="qa">${(S.animals.some(a=>a.status==='alive')&&S.animals.filter(a=>a.status==='alive').every(a=>famOf(a.cat)==='mam')?['feed','water','weight','health']:['feed','water','molt','weight']).map(k=>`<button data-act="quick" data-type="${k}"><span>${TYPES[k].e}</span>${TYPES[k].n}</button>`).join('')}</div>`;
@@ -1491,9 +1554,10 @@ function vAnimals(){
   let h=`<h1>Mes animaux</h1><input id="q" placeholder="Rechercher un nom, une espèce…" value="${esc(view.q||'')}" data-act="search">`;
   h+=`<div class="chips"><button class="chip ${view.cat==='all'?'on':''}" data-act="cat" data-v="all">Tous</button>${present.map(c=>`<button class="chip ${view.cat===c?'on':''}" data-act="cat" data-v="${c}">${CATS[c].e} ${CATS[c].n}</button>`).join('')}</div>`;
   if(!list.length)h+=`<div class="card empty"><div class="ico">${ic('generic')}</div>Aucun animal ici.<br><br><button class="btn" data-act="newAnimal">Ajouter un animal</button></div>`;
-  h+='<div class="agrid">';
+  h+='<div class="tgrid">';
   list.forEach(a=>{
-    h+=`<div class="card row" data-act="open" data-id="${a.id}" style="cursor:pointer">${avatar(a)}<div class="sp"><b class="ell">${esc(a.name)}${a.qty>1?` <span class="muted">×${a.qty}</span>`:''}</b><div class="muted ell"><i>${esc(a.species||CATS[a.cat].n)}</i></div><div>${a.status!=='alive'?`<span class="badge">${STATUS[a.status]}</span>`:''}${animalBadges(a)}</div></div><span class="muted">${ic('chev')}</span></div>`;
+    const late=S.tasks.filter(t=>t.aid===a.id&&taskState(t).k==='late').length,f=lastLog(a.id,'feed');
+    h+=`<button class="tile ${late?'late':''}" data-act="open" data-id="${a.id}">${avatar(a,true)}<b class="ell">${esc(a.name)}${a.qty>1?` <span class="muted">×${a.qty}</span>`:''}</b><span class="muted ell"><i>${esc(a.species||CATS[a.cat].n)}</i></span><span class="st"><i class="dot"></i>${a.status!=='alive'?STATUS[a.status]:late?`${late} en retard`:f?`Nourri ${ago(f.date)}`:'À jour'}</span></button>`;
   });
   h+='</div>';
   return h;
